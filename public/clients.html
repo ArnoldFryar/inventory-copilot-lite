@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpsCopilot | Clients</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/styles/inventory-workbench.css" />
+</head>
+<body class="inventory-workbench">
+  <a class="skip-link" href="#mainContent">Skip to clients</a>
+
+  <div class="app-layout">
+    <nav id="appSidebar" class="app-sidebar" aria-label="Application navigation"></nav>
+
+    <div class="app-body">
+      <header class="app-header">
+        <div class="app-header-inner">
+          <a href="/" class="header-logo" aria-label="OpsCopilot home">
+            <img src="/assets/logo/opscopilot-mark-gradient.svg" class="header-logo-mark" width="24" height="24" alt="" aria-hidden="true" draggable="false">
+            <span class="header-logo-name">OpsCopilot</span>
+          </a>
+          <div class="header-logo-divider" aria-hidden="true"></div>
+          <div class="app-header-text"><h1>Clients</h1></div>
+        </div>
+      </header>
+
+      <main id="mainContent" class="app-main">
+        <section class="cx-page-head">
+          <div>
+            <h2>Clients</h2>
+            <p class="cx-muted">Each client keeps its own runs, PFEP register, PO data, mapping profiles and thresholds. Nothing is shared between clients.</p>
+          </div>
+        </section>
+
+        <p id="clientsStatus" class="cx-note" role="status" aria-live="polite">Loading clients…</p>
+
+        <section id="newClientCard" class="card" hidden>
+          <h3>New client</h3>
+          <form id="newClientForm" class="cx-form-grid" novalidate>
+            <label class="cx-field"><span>Client name</span>
+              <input id="newClientName" name="name" maxlength="120" required autocomplete="off" placeholder="Acme Manufacturing" />
+            </label>
+            <label class="cx-field"><span>Code (optional)</span>
+              <input id="newClientCode" name="code" maxlength="16" autocomplete="off" placeholder="ACME" />
+              <small>2 to 16 letters, digits or dashes. Used to confirm deletion.</small>
+            </label>
+            <div class="cx-actions">
+              <button class="cx-btn cx-btn-primary" type="submit">Create client</button>
+            </div>
+          </form>
+          <p id="newClientError" class="cx-error" role="alert" hidden></p>
+        </section>
+
+        <section id="clientList" class="cx-client-list" aria-label="Clients"></section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/js/sidebarRenderer.js"></script>
+  <script src="/analytics.js"></script>
+  <script src="/auth.js"></script>
+  <script src="/js/clientContext.js"></script>
+  <script src="/js/Icon.js"></script>
+  <script src="/js/supportModal.js"></script>
+  <script src="/js/clients/clientsPage.js"></script>
+</body>
+</html>

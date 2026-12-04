@@ -76,7 +76,7 @@ const os = require('os');
 const path = require('path');
 const ExcelJS = require('exceljs');
 const { analyzeRows }             = require('./analyzer');
-const { resolveHeaders, ALIASES } = require('./columnMap');
+const { resolveHeaders }          = require('./columnMap');
 const cfg                         = require('./config');
 const { compareRuns, STATUS_RISK } = require('./comparator');
 const {
@@ -258,18 +258,19 @@ test('Potential Dead Stock rows appear in topPriority (Medium severity)', () => 
 // ─── P7: Summary integrity ────────────────────────────────────────────────────
 console.log('\n[P7] Summary integrity');
 
-test('7 named status counts always sum to total', () => {
+test('8 named status counts always sum to total', () => {
   const rows = [
     { part_number: 'U',  on_hand: '5',   daily_usage: '10', lead_time: '30' },  // Urgent
     { part_number: 'R',  on_hand: '20',  daily_usage: '10', lead_time: '30' },  // Risk
-    { part_number: 'N',  on_hand: '100', daily_usage: '0',  lead_time: '30' },  // No Usage
+    { part_number: 'N',  on_hand: '100', daily_usage: '0',  lead_time: '30' },  // No Movement
+    { part_number: 'Z',  on_hand: '0',   daily_usage: '0',  lead_time: '30' },  // No Usage
     { part_number: 'E',  on_hand: '300', daily_usage: '1',  lead_time: '30' },  // Dead Stock (300 > 30×6=180 with ratio thresholds)
     { part_number: 'D',  on_hand: '999', daily_usage: '1',  lead_time: '7'  },  // Dead Stock
     { part_number: 'H',  on_hand: '100', daily_usage: '2',  lead_time: '30' },  // Healthy
     { part_number: 'I',  on_hand: '',    daily_usage: '10', lead_time: '30' },  // Invalid
   ];
   const { summary: s } = analyzeRows(rows);
-  const sum = s.urgent_stockout + s.stockout_risk + s.no_usage +
+  const sum = s.urgent_stockout + s.stockout_risk + s.no_usage + s.no_movement +
               s.excess + s.dead_stock + s.healthy + s.invalid;
   assert.equal(sum, s.total, `Status counts (${sum}) must equal total (${s.total})`);
 });
@@ -309,11 +310,14 @@ test('on_hand=0 → Urgent Stockout Risk (not Invalid)', () => {
   assert.equal(results[0].coverage, 0);
 });
 
-test('daily_usage=0 → No Usage Data (not Invalid)', () => {
-  const rows = [{ part_number: 'Z', on_hand: '100', daily_usage: '0', lead_time: '30' }];
-  const { results } = analyzeRows(rows);
-  assert.equal(results[0].status, 'No Usage Data');
+test('daily_usage=0 with stock → No Movement (Medium), without stock → No Usage Data', () => {
+  const { results } = analyzeRows([{ part_number: 'Z', on_hand: '100', daily_usage: '0', lead_time: '30' }]);
+  assert.equal(results[0].status, 'No Movement');
+  assert.equal(results[0].severity, 'Medium');
   assert.equal(results[0].coverage, null);
+  const empty = analyzeRows([{ part_number: 'Z', on_hand: '0', daily_usage: '0', lead_time: '30' }]).results[0];
+  assert.equal(empty.status, 'No Usage Data');
+  assert.equal(empty.severity, 'Low');
 });
 
 test('lead_time=0 → Invalid', () => {

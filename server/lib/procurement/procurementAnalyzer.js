@@ -21,7 +21,7 @@
 // Scoring rules:   server/lib/procurement/procurementRules.js
 // ---------------------------------------------------------------------------
 
-const { THRESHOLDS, RULES, RULE_TO_FLAG, scoreRow, isoDateDiff } = require('./procurementRules');
+const { THRESHOLDS, scoreRow, isoDateDiff } = require('./procurementRules');
 
 // ---------------------------------------------------------------------------
 // todayISO — UTC date string for reproducible day-boundary comparisons.

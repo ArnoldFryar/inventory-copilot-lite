@@ -19,55 +19,75 @@ Upload a CSV or XLSX export up to 5 MB and 50,000 rows. OpsCopilot can suggest c
 | Fields | Inventory results |
 | --- | --- |
 | Part number and on hand | Quantity and zero-stock review |
-| Add positive daily usage | Days of coverage |
+| Add positive daily usage | Days of coverage, No Movement for stock with zero usage |
 | Add comparable lead time | Shortage risk ranking |
+| Add unit cost or extended value | Inventory value, excess and no-movement dollars, value at risk, ABC classes |
+| Add last issue date | Aging of no-movement and dead stock |
+
+When the file has no cost column, unit cost and ABC class come from the client's PFEP register. Missing cost is shown as a data gap, never as zero. Excess dollars are the stock above the excess threshold (2 x lead time of usage by default), not the whole line, and the working-capital opportunity is excess dollars plus no-movement dollars.
+
+Thresholds can be set per client and per ABC class on the Clients page; every run records the thresholds it used. Admin (consultant) accounts can upload files up to 25 MB and 250,000 rows; everyone else up to 5 MB and 50,000 rows.
 
 Signed-in users may remember mappings in the current browser. Missing inputs remain visible as data needs. Confirm open POs, allocations and demand in the ERP before acting on coverage results.
 
-## Active App Structure
-
-The following files and directories are **canonical** — they constitute the entire active application. Do not add business logic outside this tree.
+## App structure
 
 ```
-inventory-copilot-lite/          ← repo root
-│
-├── server.js                    ← Express server, file upload & routes
-├── analyzer.js                  ← Core classification logic (do not edit thresholds here)
-├── config.js                    ← All tunable thresholds live here
-├── columnMap.js                 ← Header alias resolution & BOM handling
-├── csvIngest.js                 ← Encoding detection, header-row finder, CSV parsing
-├── xlsxIngest.js                ← Safe workbook parsing, worksheet/header detection
-├── plans.js                     ← Plan model (free/pro) & limit enforcement
-├── supabaseClient.js            ← Server-side Supabase client & JWT verification
-├── supabase_migration.sql       ← Database schema (run once in Supabase SQL Editor)
-├── .env.example                 ← Template for required environment variables
-├── package.json
-├── package-lock.json
-│
-├── public/                      ← Static frontend (served by Express)
-│   ├── index.html
-│   ├── script.js
-│   ├── style.css
-│   ├── analytics.js
-│   ├── auth.js                  ← Frontend auth module (CDN Supabase SDK)
-│   └── sample.csv               ← Example upload for manual testing
-│
-├── uploads/                     ← Transient upload staging (gitignored)
-│
-├── _test_regression.js          ← Deterministic regression and policy checks
-└── _test_http.js                ← HTTP security and route-contract checks
+inventory-copilot-lite/
+├── server.js                 Express bootstrap: security headers, static files, route mounting
+├── analyzer.js               Inventory classification (thresholds live in config.js)
+├── columnMap.js              Inventory header aliases and resolution
+├── csvIngest.js / xlsxIngest.js   CSV and workbook parsing, encoding and header detection
+├── comparator.js             Run-to-run comparison rules (see COMPARISON_RULES.md)
+├── plans.js                  Free/Pro entitlements and Stripe configuration
+├── aiHelpers.js              AI draft helpers (OpenAI-compatible API)
+├── supabaseClient.js         Server-side Supabase client and token verification
+├── supabase_migration.sql    Database schema
+├── server/
+│   ├── routes/               HTTP routes (upload, history, export, ai, billing, procurement, pfep, ...)
+│   ├── controllers/          Route handlers with persistence logic
+│   ├── lib/                  Procurement and PFEP engines, snapshots, plan access, telemetry
+│   ├── middleware/           requireAuth
+│   └── ai/                   Prompts and model map
+├── public/                   Static frontend (vanilla JS, no build step)
+├── _test_regression.js       Inventory engine and policy tests
+├── _test_modules.js          Procurement and PFEP engine tests
+├── _test_http.js             HTTP security and route-contract tests
+├── _test_accounts.js         Accounts, saves, export, AI and billing against a mock Supabase
+└── _test_workbench.js        Browser workflow tests (Playwright)
 ```
 
-### What was removed and why
+Uploads for the inventory module are staged in the OS temp folder; procurement and PFEP uploads use `uploads/`. Both are deleted after processing. Saved runs for every module are written from a server-held snapshot of the analysis, never from a browser payload.
 
-| Removed | Reason |
-|---|---|
-| `inventory-copilot-lite/` sub-folder | Older prototype that predates the current architecture. It used OpenAI, `cors`, and `dotenv` but had no rate-limiting, no column-alias resolution, no BOM handling, and no test suite. All functionality it provided has been superseded by the root-level app. |
-| `inventory-copilot-lite/node_modules/` | Contained dependencies for the removed prototype only; no longer needed. |
+Run `npm run lint` before committing; CI runs lint, every test suite and `npm audit`.
 
-> **node_modules is gitignored.** Run `npm install` after cloning to restore dependencies.
+## Clients
 
----
+Every saved run, PFEP part, PO line and mapping profile belongs to a client. Choose the active client in the sidebar and manage clients at `/clients`: create, rename, switch AI on or off (off by default), set thresholds and report branding, close at the end of an engagement, or delete a client with all of its data. A signed-in user without clients gets a default "My company" client automatically, so self-serve accounts work unchanged.
+
+The browser sends the active client in an `X-Client-Id` header; the server checks that the client belongs to the user on every request. Comparisons only use baselines from the same client.
+
+## Part view
+
+`/parts` joins the active client's latest saved inventory run, latest saved procurement run and PFEP register on part number. It shows coverage before and after open POs due inside the lead time, PFEP compliance (below min, below reorder point, above max), parameter drift and how well the files match. Part numbers match exactly unless the client is set to normalized matching. Save the inventory and procurement runs first; the view always uses saved data.
+
+## Client report
+
+`/report` builds the deliverable for the active client from its latest saved inventory run (or `?run=<id>`), the part view and the change since the previous comparable run. Use the browser's Print or Save as PDF; branding (accent colour, prepared for) comes from the client settings. **Download workbook** gives the same content as an Excel file. Every figure comes from the saved run, and the findings are written from fixed templates, not AI.
+
+## Rollout and data handling
+
+See `docs/ROLLOUT.md` for the order to apply migrations and deploy, and `docs/DATA_HANDLING.md` for the note to share with clients before they send data.
+
+## Database migrations
+
+`supabase_migration.sql` is the baseline schema. Later changes live in `supabase/migrations/` as numbered files. Apply them in order, in a staging project first:
+
+| File | Adds |
+| --- | --- |
+| `0002_clients.sql` | `clients`, `mapping_profiles`, `client_id` on runs, PFEP parts and procurement tables; backfills existing data to an "Internal" client; makes those tables server-only |
+
+Apply a migration before deploying the code that needs it.
 
 ## Configuration
 
@@ -108,7 +128,7 @@ Open the **SQL Editor** in your Supabase dashboard and paste the contents of [`s
 
 ### 3. Set environment variables
 
-Copy `.env.example` to `.env` and fill in the three Supabase values:
+Copy `.env.example` to `.env` and fill in the three Supabase values (`npm start` loads `.env` automatically):
 
 ```bash
 SUPABASE_URL=https://your-project.supabase.co

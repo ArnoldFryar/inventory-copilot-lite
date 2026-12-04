@@ -11,7 +11,8 @@
     ['part_number', 'Part number', true], ['on_hand', 'On-hand quantity', true],
     ['daily_usage', 'Usage'], ['lead_time', 'Lead time'], ['site', 'Site or warehouse'],
     ['uom', 'On-hand unit'], ['usage_uom', 'Usage unit'], ['supplier', 'Supplier'],
-    ['description', 'Description'],
+    ['description', 'Description'], ['unit_cost', 'Unit cost'], ['extended_value', 'Extended value (if no unit cost)'],
+    ['last_issue_date', 'Last issue date'], ['last_receipt_date', 'Last receipt date'],
   ];
   let pendingFile;
   let lastReview;
@@ -85,6 +86,60 @@
     catch (_) { element('inventoryUploadStatus').textContent = 'The browser could not remember the mapping.'; }
   }
 
+  // ── Saved mapping profiles (server, per client or global) ────────────────
+  let serverProfiles = null;
+  async function ensureServerProfiles() {
+    if (serverProfiles) return serverProfiles;
+    serverProfiles = [];
+    try {
+      const token = await window.authModule?.getToken();
+      if (!token) return serverProfiles;
+      const response = await fetch('/api/mapping-profiles?module=inventory', { headers: { Authorization: 'Bearer ' + token } });
+      if (response.ok) serverProfiles = (await response.json()).profiles || [];
+    } catch (_) { serverProfiles = []; }
+    return serverProfiles;
+  }
+
+  function profileOptions(profile, review) {
+    return {
+      mapping: profile.mapping, worksheet: profile.worksheet || review.worksheet || undefined,
+      headerRow: review.headerRow, usagePeriodDays: profile.usage_period_days || 1,
+      leadTimeUnit: profile.lead_time_unit || 'calendar_days',
+    };
+  }
+
+  // A profile fits when every column it maps exists in this file. Client
+  // profiles win over global ones.
+  function serverProfileFor(review) {
+    const fits = (serverProfiles || []).filter(profile =>
+      (!profile.worksheet || profile.worksheet === (review.worksheet || '')) &&
+      Object.values(profile.mapping).filter(Boolean).every(value => review.headers.includes(value)));
+    fits.sort((a, b) => (a.scope === 'client' ? 0 : 1) - (b.scope === 'client' ? 0 : 1));
+    return fits[0] ? profileOptions(fits[0], review) : null;
+  }
+
+  async function saveServerProfile(options) {
+    const name = element('saveProfileName').value.trim();
+    if (!name) return;
+    try {
+      const token = await window.authModule?.getToken();
+      const response = await fetch('/api/mapping-profiles', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name, module_key: 'inventory', mapping: options.mapping, worksheet: options.worksheet || null,
+          usage_period_days: options.usagePeriodDays || 1, lead_time_unit: options.leadTimeUnit || 'calendar_days',
+          global: element('saveProfileGlobal').checked,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'The profile could not be saved.');
+      serverProfiles = null;
+      element('saveProfileName').value = '';
+      App.showToast?.('Saved mapping profile ' + name);
+    } catch (error) { App.showError(error.message); }
+  }
+
   function addOption(select, value, label) {
     const choice = document.createElement('option');
     choice.value = value;
@@ -118,6 +173,13 @@
     element('mappingLeadUnits').value = preferred?.leadTimeUnit || 'calendar_days';
     element('mappingUsageBasis').dispatchEvent(new Event('change'));
     element('saveInventoryMappingField').classList.toggle('hidden', !profileKey());
+    element('saveProfileField').classList.toggle('hidden', !profileKey());
+    const picker = element('mappingProfile');
+    picker.replaceChildren();
+    addOption(picker, '', 'Choose a profile');
+    (serverProfiles || []).forEach((profile, index) =>
+      addOption(picker, String(index), profile.name + (profile.scope === 'global' ? ' (all clients)' : '')));
+    element('mappingProfileField').classList.toggle('hidden', !(serverProfiles || []).length);
     const preview = document.createElement('table');
     const header = preview.createTHead().insertRow();
     for (const name of review.headers) {
@@ -138,7 +200,10 @@
 
   async function analyze(file, options = {}, flags = {}) {
     if (!file || state.inFlight) return;
-    if (file.size > 5 * 1024 * 1024) return App.showError('The file exceeds the 5 MB upload limit.');
+    const largeUploads = state.currentProfile?.is_admin === true;
+    if (file.size > (largeUploads ? 25 : 5) * 1024 * 1024) {
+      return App.showError(`The file exceeds the ${largeUploads ? 25 : 5} MB upload limit.`);
+    }
     const runRequest = ++requestId;
     state.inFlight = true;
     dom.loadSampleBtn.disabled = true;
@@ -164,7 +229,8 @@
       const data = await response.json();
       if (runRequest !== requestId) return;
       if (data.code === 'mapping_required') {
-        const saved = profiles().find(profile => compatible(profile, data));
+        await ensureServerProfiles();
+        const saved = profiles().find(profile => compatible(profile, data)) || serverProfileFor(data);
         if (saved && (!flags.inspect || flags.tryProfile)) {
           state.inFlight = false;
           return await analyze(file, saved);
@@ -178,6 +244,7 @@
       }
       if (!response.ok) throw new Error(data.error || 'The file could not be analyzed.');
       if (flags.remember) remember(options);
+      if (flags.saveProfile) await saveServerProfile(options);
       panel.classList.add('hidden');
       state.analysisSource = flags.sample ? 'sample' : 'upload';
       App.resultsRenderer.renderAll(data);
@@ -197,9 +264,24 @@
     }
   }
 
-  dom.form.addEventListener('submit', event => {
+  dom.form.addEventListener('submit', async event => {
     event.preventDefault();
-    analyze(pendingFile, {}, profiles().length ? { inspect: true, tryProfile: true } : {});
+    const known = profiles().length || (await ensureServerProfiles()).length;
+    analyze(pendingFile, {}, known ? { inspect: true, tryProfile: true } : {});
+  });
+  element('mappingProfile').addEventListener('change', event => {
+    const profile = (serverProfiles || [])[Number(event.target.value)];
+    if (!profile || !lastReview) return;
+    const missing = Object.values(profile.mapping).filter(value => value && !lastReview.headers.includes(value));
+    for (const select of fields.querySelectorAll('select')) {
+      const value = profile.mapping[select.name] || '';
+      select.value = lastReview.headers.includes(value) ? value : '';
+    }
+    element('mappingUsageBasis').value = profile.usage_period_days > 1 ? 'total' : 'daily';
+    element('mappingUsageDays').value = profile.usage_period_days > 1 ? profile.usage_period_days : '';
+    element('mappingLeadUnits').value = profile.lead_time_unit || 'calendar_days';
+    element('mappingUsageBasis').dispatchEvent(new Event('change'));
+    if (missing.length) App.showError('This file has no column named ' + missing.join(', ') + '. Choose those fields again.');
   });
   element('reviewInventoryMapping').addEventListener('click', () => analyze(pendingFile, {}, { inspect: true }));
   function refreshReview() {
@@ -229,7 +311,10 @@
     analyze(pendingFile, {
       mapping, worksheet, headerRow, usagePeriodDays: useTotal ? Number(days.value) : 1,
       leadTimeUnit: element('mappingLeadUnits').value,
-    }, { remember: !element('saveInventoryMappingField').classList.contains('hidden') && element('saveInventoryMapping').checked });
+    }, {
+      remember: !element('saveInventoryMappingField').classList.contains('hidden') && element('saveInventoryMapping').checked,
+      saveProfile: Boolean(element('saveProfileName').value.trim()),
+    });
   });
 
   dom.loadSampleBtn.addEventListener('click', async () => {

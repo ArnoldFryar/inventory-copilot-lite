@@ -27,3 +27,6 @@ Desktop.ini
 .idea/
 .vscode/
 *.log
+
+# Synthetic dry-run output
+dry-run/

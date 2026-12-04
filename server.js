@@ -1,7 +1,7 @@
 ﻿'use strict';
 
 // ---------------------------------------------------------------------------
-// server.js â€” bootstrap only.
+// server.js — bootstrap only.
 //
 // Initialises Express, applies global middleware (security headers, static
 // files, body parsers), mounts route modules, and starts the HTTP server.
@@ -32,7 +32,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 // ---------------------------------------------------------------------------
-// Security headers â€” applied to every response, including static files.
+// Security headers — applied to every response, including static files.
 // Must be registered BEFORE express.static so headers run for all requests.
 // ---------------------------------------------------------------------------
 app.use((_req, res, next) => {
@@ -129,7 +129,7 @@ app.use(compression());
 app.use(express.static(PUBLIC_DIR));
 
 // ---------------------------------------------------------------------------
-// Stripe webhook â€” MUST be registered BEFORE express.json() because Stripe
+// Stripe webhook — MUST be registered BEFORE express.json() because Stripe
 // signature verification requires the raw request body.
 // ---------------------------------------------------------------------------
 app.post('/api/billing/webhook',
@@ -138,7 +138,7 @@ app.post('/api/billing/webhook',
 );
 
 // ---------------------------------------------------------------------------
-// JSON body parser â€” used by all JSON endpoints after this point.
+// JSON body parser — used by all JSON endpoints after this point.
 // ---------------------------------------------------------------------------
 app.use(express.json({ limit: '10mb' }));
 
@@ -146,6 +146,9 @@ app.use(express.json({ limit: '10mb' }));
 // Route modules
 // ---------------------------------------------------------------------------
 app.use(require('./server/routes/system'));
+app.use(require('./server/routes/clients'));
+app.use(require('./server/routes/parts'));
+app.use(require('./server/routes/report'));
 app.use(require('./server/routes/billing'));
 app.use(require('./server/routes/history'));
 app.use(require('./server/routes/inventoryExport'));

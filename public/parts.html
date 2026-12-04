@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpsCopilot | Part view</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/styles/inventory-workbench.css" />
+</head>
+<body class="inventory-workbench">
+  <a class="skip-link" href="#mainContent">Skip to part view</a>
+
+  <div class="app-layout">
+    <nav id="appSidebar" class="app-sidebar" aria-label="Application navigation"></nav>
+
+    <div class="app-body">
+      <header class="app-header">
+        <div class="app-header-inner">
+          <a href="/" class="header-logo" aria-label="OpsCopilot home">
+            <img src="/assets/logo/opscopilot-mark-gradient.svg" class="header-logo-mark" width="24" height="24" alt="" aria-hidden="true" draggable="false">
+            <span class="header-logo-name">OpsCopilot</span>
+          </a>
+          <div class="header-logo-divider" aria-hidden="true"></div>
+          <div class="app-header-text"><h1>Part view</h1></div>
+        </div>
+      </header>
+
+      <main id="mainContent" class="app-main">
+        <section class="cx-page-head">
+          <div>
+            <h2 id="partsTitle">Part view</h2>
+            <p id="partsSources" class="cx-muted">Inventory, open POs and the PFEP register joined on part number.</p>
+          </div>
+          <div class="cx-actions">
+            <a id="partsReportLink" class="cx-btn" href="/report" hidden>Client report</a>
+          </div>
+        </section>
+
+        <p id="partsStatus" class="cx-note" role="status" aria-live="polite">Loading…</p>
+        <ul id="partsWarnings" class="cx-warnings" hidden></ul>
+
+        <section id="partsKpis" class="cx-kpis" aria-label="Part view summary" hidden></section>
+
+        <section id="partsMatching" class="card" aria-labelledby="matchingTitle" hidden>
+          <h3 id="matchingTitle">How well the files match</h3>
+          <div id="matchingBody"></div>
+        </section>
+
+        <section id="partsTableCard" class="card" aria-labelledby="partsTableTitle" hidden>
+          <div class="cx-page-head">
+            <h3 id="partsTableTitle">Parts</h3>
+            <p id="partsCount" class="cx-note" role="status" aria-live="polite"></p>
+          </div>
+          <div class="filter-bar">
+            <label for="partsSearch" class="visually-hidden">Search part, site or supplier</label>
+            <input id="partsSearch" type="search" class="filter-input" placeholder="Search part, site or supplier">
+            <label for="partsFilter" class="visually-hidden">Show</label>
+            <select id="partsFilter" class="filter-select">
+              <option value="attention">Needs attention</option>
+              <option value="">All parts</option>
+              <option value="net_shortage">Shortage after open POs</option>
+              <option value="covered">Covered by open POs</option>
+              <option value="late">Relies on a late PO</option>
+              <option value="Below min">Below min</option>
+              <option value="Below reorder point">Below reorder point</option>
+              <option value="Above max">Above max</option>
+              <option value="drift">Parameter drift</option>
+              <option value="No PFEP record">No PFEP record</option>
+            </select>
+          </div>
+          <div class="cx-table-wrap">
+            <table class="cx-table" id="partsTable">
+              <caption class="visually-hidden">Parts joined across inventory, open POs and PFEP</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Part / site</th>
+                  <th scope="col">ABC</th>
+                  <th scope="col" class="num">On hand</th>
+                  <th scope="col">On-hand status</th>
+                  <th scope="col">After open POs</th>
+                  <th scope="col" class="num">Open PO qty in lead time</th>
+                  <th scope="col" class="num">Min / max / ROP</th>
+                  <th scope="col">PFEP</th>
+                  <th scope="col"><span class="visually-hidden">Details</span></th>
+                </tr>
+              </thead>
+              <tbody id="partsBody"></tbody>
+            </table>
+          </div>
+          <div class="cx-actions">
+            <button id="partsPrev" class="cx-btn" type="button">Previous</button>
+            <span id="partsPage" class="cx-note"></span>
+            <button id="partsNext" class="cx-btn" type="button">Next</button>
+          </div>
+        </section>
+
+        <dialog id="partDialog" class="cx-dialog" aria-labelledby="partDialogTitle">
+          <form method="dialog" class="cx-dialog-head">
+            <h3 id="partDialogTitle"></h3>
+            <button class="cx-btn" type="submit" aria-label="Close">Close</button>
+          </form>
+          <div id="partDialogBody"></div>
+        </dialog>
+      </main>
+    </div>
+  </div>
+
+  <script src="/js/sidebarRenderer.js"></script>
+  <script src="/analytics.js"></script>
+  <script src="/auth.js"></script>
+  <script src="/js/clientContext.js"></script>
+  <script src="/js/Icon.js"></script>
+  <script src="/js/supportModal.js"></script>
+  <script src="/js/parts/partsPage.js"></script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+/* =========================================================
+   report.css — the client report. Screen and print.
+   The client's accent colour is set as --accent on <main>.
+   ======================================================= */
+
+:root {
+  --ink: #172534;
+  --muted: #4a5d6c;
+  --line: #d4dfe8;
+  --soft: #f4f7fa;
+  --accent: #08655e;
+}
+
+* { box-sizing: border-box; }
+body.report-body {
+  margin: 0;
+  background: #e9eef2;
+  color: var(--ink);
+  font: 14px/1.5 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 24px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.report-toolbar a { color: #155ba4; }
+.report-toolbar-spacer { flex: 1; }
+.report-toolbar-status { color: #a61b1b; font-size: 13px; }
+.report-toolbar button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #718397;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.report-toolbar button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.report-toolbar button[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+.report {
+  width: min(960px, calc(100% - 32px));
+  margin: 24px auto 48px;
+  padding: 48px 56px;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.report-status { color: var(--muted); }
+.report-status.error { color: #a61b1b; font-weight: 600; }
+
+.report-cover { padding-bottom: 20px; border-bottom: 4px solid var(--accent); }
+.report-eyebrow { margin: 0; color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.report-cover h1 { margin: 6px 0 4px; font-size: 32px; line-height: 1.15; }
+.report-cover dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 14px 0 0; color: var(--muted); font-size: 13px; }
+.report-cover dt { font-weight: 600; color: var(--ink); }
+.report-cover dd { margin: 0; }
+
+.report section { margin-top: 30px; }
+/* Keep short blocks whole; long tables may break across pages. */
+.report-kpis, .report-chart, .report h2, .report h3 { break-inside: avoid; break-after: avoid; }
+.report td:first-child { white-space: nowrap; }
+.report h2 { margin: 0 0 10px; font-size: 18px; color: var(--ink); }
+.report h3 { margin: 16px 0 6px; font-size: 14px; }
+.report p { margin: 0 0 8px; }
+.report .note { color: var(--muted); font-size: 12px; }
+
+.report-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 24px; }
+.report-kpi { padding: 14px; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 6px; }
+.report-kpi strong { display: block; font-size: 22px; line-height: 1.2; }
+.report-kpi span { color: var(--muted); font-size: 12px; }
+
+.report-findings { margin: 0; padding-left: 20px; }
+.report-findings li { margin-bottom: 6px; }
+
+.report table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.report th, .report td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.report th { background: var(--soft); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; }
+.report td.num, .report th.num { text-align: right; }
+.report tr { break-inside: avoid; }
+
+.report-two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+
+/* Bar chart: one series, so one hue and no legend; values are labelled
+   because the report is read on paper with no hover. */
+.report-chart { width: 100%; height: auto; display: block; }
+.report-chart .bar { fill: var(--accent); }
+.report-chart .track { fill: var(--soft); }
+.report-chart text { fill: var(--ink); font-size: 12px; }
+.report-chart .value { font-weight: 600; }
+.report-chart .sub { fill: var(--muted); font-size: 11px; }
+
+.report-warnings { margin: 0 0 8px; padding: 8px 12px 8px 28px; border: 1px solid #f3d38b; border-radius: 6px; background: #fffbeb; color: #7a4a06; font-size: 12px; }
+
+@media screen and (max-width: 760px) {
+  .report { padding: 24px 18px; }
+  .report-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-two { grid-template-columns: 1fr; }
+}
+
+@media print {
+  @page { size: letter; margin: 14mm 14mm 16mm; }
+  body.report-body { background: #fff; }
+  .report-toolbar { display: none; }
+  .report { width: auto; margin: 0; padding: 0; box-shadow: none; }
+  .report section { margin-top: 20px; }
+  .report-page-break { break-before: page; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

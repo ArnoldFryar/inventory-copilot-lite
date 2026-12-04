@@ -54,7 +54,7 @@ async function generateProcurementSummary({
     fileName,
   });
 
-  const model = AI_CONFIG.model || MODEL_MAP.procurement_run_summary || MODEL_MAP.default;
+  const model = AI_CONFIG.modelOverride || MODEL_MAP.procurement_run_summary || MODEL_MAP.default;
 
   const body = {
     model,

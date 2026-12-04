@@ -4,6 +4,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const requireAuth = require('../middleware/requireAuth');
 const { getAnalysis } = require('../controllers/runController');
+const { getClient, ensureDefaultClient } = require('../lib/clients');
 const { getPlanForUser } = require('../../plans');
 const { supabaseAdmin } = require('../../supabaseClient');
 const { MODEL_MAP } = require('../ai/config');
@@ -61,6 +62,12 @@ router.post('/api/ai-helper', requireAuth, aiLimiter, async (req, res) => {
 
     const analysis = await getAnalysis(req.user.id, analysisId, saved === true);
     if (!analysis) return res.status(404).json({ error: 'Open or reanalyze this inventory run before drafting.' });
+    // Client data reaches the AI provider only when that client allows it.
+    const client = analysis.clientId ? await getClient(req.user.id, analysis.clientId) : await ensureDefaultClient(req.user.id);
+    if (!client?.ai_enabled) {
+      return res.status(403).json({ code: 'ai_disabled',
+        error: `AI drafts are off for ${client?.name || 'this client'}. Turn AI on in client settings to use them.` });
+    }
     const uniqueIds = new Set(rowIds);
     const selected = uniqueIds.size
       ? analysis.results.filter((row, index) => uniqueIds.has(row.row_id || String(index + 1)))

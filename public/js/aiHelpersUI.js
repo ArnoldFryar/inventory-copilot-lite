@@ -120,71 +120,6 @@
     }
   }
 
-  /** Build the backend context object from current field values + analysis. */
-  function buildContext(helperType) {
-    var summary = (state.lastResponse && state.lastResponse.summary) || {};
-    var urgentCount = summary.urgent_stockout || 0;
-    var fields = collectCtxFields(helperType);
-    var ctx = {};
-
-    if (helperType === 'expedite_email') {
-      ctx.urgency  = fields.urgency || (urgentCount > 0 ? 'High' : 'Standard');
-      ctx.supplier = fields.supplier || '';
-      ctx.company  = fields.company  || '';
-      ctx.notes    = fields.tone ? 'Tone: ' + fields.tone : '';
-
-      // Attach selected parts with supplier grouping
-      var selected = App.getSelectedParts ? App.getSelectedParts() : [];
-      if (selected.length > 0) {
-        ctx.selectedParts = selected.map(function (r) {
-          return {
-            part_number: r.part_number,
-            supplier:    r.supplier || '',
-            status:      r.status,
-            severity:    r.severity,
-            coverage:    r.coverage,
-            on_hand:     r.on_hand,
-            daily_usage: r.daily_usage,
-            lead_time:   r.lead_time,
-            reason:      r.reason,
-          };
-        });
-        // Auto-detect supplier groups
-        var groups = groupBySupplier(selected);
-        var supplierNames = Object.keys(groups);
-        if (supplierNames.length > 1 || (supplierNames.length === 1 && supplierNames[0] !== 'Unknown Supplier')) {
-          ctx.supplierGroups = {};
-          for (var s = 0; s < supplierNames.length; s++) {
-            ctx.supplierGroups[supplierNames[s]] = groups[supplierNames[s]].map(function (r) {
-              return {
-                part_number: r.part_number,
-                status:      r.status,
-                severity:    r.severity,
-                coverage:    r.coverage,
-                on_hand:     r.on_hand,
-                daily_usage: r.daily_usage,
-                lead_time:   r.lead_time,
-                reason:      r.reason,
-              };
-            });
-          }
-        }
-      }
-    } else if (helperType === 'escalation_summary') {
-      ctx.urgency = urgentCount > 0 ? 'High \u2014 ' + urgentCount + ' urgent stockout(s)' : 'Standard';
-      ctx.company = fields.company || '';
-      ctx.notes   = fields.focus   || '';
-    } else if (helperType === 'meeting_talking_points') {
-      ctx.urgency = urgentCount > 0 ? 'High \u2014 ' + urgentCount + ' urgent stockout(s)' : 'Standard';
-      ctx.company = fields.company   || '';
-      ctx.notes   = fields.objective || '';
-    } else {
-      ctx.urgency = urgentCount > 0 ? 'High \u2014 ' + urgentCount + ' urgent stockout(s)' : 'Standard';
-    }
-
-    return ctx;
-  }
-
   /** Group an array of part rows by their supplier field. */
   function groupBySupplier(parts) {
     var groups = {};
@@ -715,6 +650,8 @@
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 200);
     }, 2400);
   }
+
+  App.showToast = showToast;
 
   /* ── Daily copy counter (localStorage) ────────────────────────────── */
   var COPY_COUNT_KEY = 'opscopilot_copy_count';

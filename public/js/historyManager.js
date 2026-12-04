@@ -159,7 +159,7 @@
         columnMapping: summary.columnMapping || summary.columnAliases, worksheet: summary.worksheet,
         usagePeriodDays: summary.usagePeriodDays, leadTimeUnit: summary.leadTimeUnit,
         duplicateCount: summary.duplicateCount,
-        fileName: run.file_name, ruleVersion: summary.ruleVersion, analyzedAt: summary.analyzedAt || run.uploaded_at,
+        fileName: run.file_name, client: run.client, ruleVersion: summary.ruleVersion, analyzedAt: summary.analyzedAt || run.uploaded_at,
         resultsTruncated: run.completeness === 'preview' || rows.length < run.part_count,
       });
       document.getElementById('inventoryUpload').classList.add('hidden');

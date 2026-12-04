@@ -96,6 +96,30 @@ const ALIASES = {
   usage_uom: ['usage uom', 'consumption uom', 'demand uom'],
   description: ['description', 'item description', 'part description', 'material description'],
 
+  // Cost per stocking unit. Plain "cost" is accepted but flagged for review
+  // because it can mean extended cost in some exports.
+  unit_cost: [
+    'unit_cost', 'unit cost', 'unit cost (usd)', 'cost each', 'cost per unit', 'cost/unit',
+    'std cost', 'std_cost', 'standard cost', 'standard_cost', 'std unit cost',
+    'avg cost', 'avg_cost', 'average cost', 'average_cost', 'moving average price', 'map',
+    'cost',
+  ],
+
+  // Extended (total) inventory value; unit cost is derived from it when no
+  // unit cost column exists (for example SAP stock reports).
+  extended_value: [
+    'extended_value', 'extended value', 'ext value', 'ext. value', 'extended cost',
+    'inventory value', 'stock value', 'total value', 'value unrestricted', 'on hand value', 'on-hand value',
+  ],
+
+  last_issue_date: [
+    'last_issue_date', 'last issue date', 'last issue', 'last issued', 'last usage date', 'last used',
+    'last consumption date', 'last movement date', 'last movement', 'last activity date',
+  ],
+  last_receipt_date: [
+    'last_receipt_date', 'last receipt date', 'last receipt', 'last received', 'last receipt dt',
+  ],
+
   supplier: [
     'supplier',
     'supplier_name',  'supplier name',

@@ -34,6 +34,7 @@
   // Guard: only run on the upload page
   if (!form || !fileInput) return;
 
+  var sessionToken = null;
   var inFlight = false;
 
   // ── Utility helpers ───────────────────────────────────────────────────────
@@ -167,7 +168,12 @@
     var formData = new FormData();
     formData.append('csvfile', file);
 
-    fetch('/api/procurement/upload', { method: 'POST', body: formData })
+    getSessionToken()
+      .then(function (token) {
+        sessionToken = token;
+        var headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+        return fetch('/api/procurement/upload', { method: 'POST', body: formData, headers: headers });
+      })
       .then(function (res) {
         var status = res.status;
         return res.json().then(function (data) {
@@ -213,80 +219,59 @@
   // redirects to the run detail page.  On 403 (not Pro) or auth absence, falls
   // back to the inline result panel.
   function trySaveAndRedirect(uploadData) {
-    var token = null;
-
-    function attemptSave() {
-      if (!token) {
-        // Not signed in — show inline result with sign-in prompt
-        showInlineResult(uploadData, 'Sign in to save and revisit this analysis from your Procurement dashboard.');
-        return;
-      }
-
-      fetch('/api/procurement/runs', {
-        method: 'POST',
-        headers: {
-          'Content-Type':  'application/json',
-          'Authorization': 'Bearer ' + token,
-        },
-        body: JSON.stringify({
-          file_name:        uploadData.file_name,
-          lines:            uploadData.lines            || [],
-          supplierRollups:  uploadData.supplierRollups  || [],
-          insights:         uploadData.insights         || [],
-          actionCandidates: uploadData.actionCandidates || [],
-          summary:          uploadData.summary          || {},
-          meta:             uploadData.meta             || {},
-          stats:            uploadData.stats            || {},
-          warnings:         uploadData.warnings         || [],
-          errors:           uploadData.errors           || [],
-          source_type:      'manual',
-        }),
-      })
-        .then(function (saveRes) {
-          if (saveRes.status === 403) {
-            return saveRes.json().catch(function () { return {}; }).then(function () {
-              showInlineResult(uploadData, 'Upgrade to Pro to save and revisit this analysis from your dashboard.');
-            });
-          }
-          if (!saveRes.ok) {
-            return saveRes.json().catch(function () { return {}; }).then(function (d) {
-              showInlineResult(uploadData, (d && d.error) ? d.error : 'Could not save this run. Results are shown below.');
-            });
-          }
-          return saveRes.json().then(function (saved) {
-            if (saved && saved.id) {
-              window.location.href = '/procurement/runs/' + encodeURIComponent(saved.id);
-            } else {
-              showInlineResult(uploadData, null);
-            }
-          });
-        })
-        .catch(function () {
-          // Save failed due to network — still show results inline
-          showInlineResult(uploadData, 'Could not save this run. Results are shown below.');
-        });
-    }
-
-    if (!window.authModule) {
-      attemptSave();
+    if (!sessionToken || !uploadData.analysisId) {
+      // Not signed in — show inline result with sign-in prompt
+      showInlineResult(uploadData, 'Sign in to save and revisit this analysis from your Procurement dashboard.');
       return;
     }
 
-    window.authModule.init()
-      .then(function () {
-        if (!window.authModule.isConfigured()) {
-          attemptSave();
-          return;
+    // The server saves its own snapshot of this analysis; only the id is sent.
+    return fetch('/api/procurement/runs', {
+      method: 'POST',
+      headers: {
+        'Content-Type':  'application/json',
+        'Authorization': 'Bearer ' + sessionToken,
+      },
+      body: JSON.stringify({ analysisId: uploadData.analysisId }),
+    })
+      .then(function (saveRes) {
+        if (saveRes.status === 403) {
+          return saveRes.json().catch(function () { return {}; }).then(function () {
+            showInlineResult(uploadData, 'Upgrade to Pro to save and revisit this analysis from your dashboard.');
+          });
         }
-        return window.authModule.getSession().then(function (session) {
-          if (session && session.access_token) token = session.access_token;
-          attemptSave();
+        if (!saveRes.ok) {
+          return saveRes.json().catch(function () { return {}; }).then(function (d) {
+            showInlineResult(uploadData, (d && d.error) ? d.error : 'Could not save this run. Results are shown below.');
+          });
+        }
+        return saveRes.json().then(function (saved) {
+          if (saved && saved.id) {
+            window.location.href = '/procurement/runs/' + encodeURIComponent(saved.id);
+          } else {
+            showInlineResult(uploadData, null);
+          }
         });
       })
       .catch(function () {
-        attemptSave();
+        // Save failed due to network — still show results inline
+        showInlineResult(uploadData, 'Could not save this run. Results are shown below.');
       });
   }
+
+  // Resolves the current access token, or null when signed out or auth is off.
+  function getSessionToken() {
+    if (!window.authModule) return Promise.resolve(null);
+    return window.authModule.init()
+      .then(function () {
+        if (!window.authModule.isConfigured()) return null;
+        return window.authModule.getSession().then(function (session) {
+          return session && session.access_token ? session.access_token : null;
+        });
+      })
+      .catch(function () { return null; });
+  }
+
 
   // ── Inline result panel ───────────────────────────────────────────────────
   // Shown when the run cannot be saved (not Pro, not signed in, or save error).

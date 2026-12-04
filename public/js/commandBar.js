@@ -9,8 +9,8 @@
   // a missing icon never prevents the command bar from initialising.
   function iconHtml(name, opts) {
     try {
-      return (App.Icon && typeof App.Icon.html === 'function')
-        ? App.Icon.html(name, opts)
+      return (window.App && window.App.Icon && typeof window.App.Icon.html === 'function')
+        ? window.App.Icon.html(name, opts)
         : '';
     } catch (_) { return ''; }
   }

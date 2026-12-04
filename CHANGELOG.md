@@ -2,6 +2,103 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.0-phase5] 2026-12-04: Hardening and handoff
+
+### Added
+- Cross-user tests on every client-scoped endpoint and on saved run ids (another user's client or run always returns 404); malformed client ids are refused.
+- Synthetic engagement dry run (`DRY_RUN_DIR=... node _test_accounts.js`): a fictional client with a 4,000-part PFEP, 1,500 open PO lines and two 5,000-row inventory files through the full loop, with step timings, a PDF report and the workbook.
+- `docs/DATA_HANDLING.md` (client-facing data note) and `docs/ROLLOUT.md` (migration and deployment order).
+
+### Changed
+- Report print layout: four headline tiles on paper, long tables break across pages instead of leaving blank pages, part numbers do not wrap.
+
+## [2.5.0-phase4] 2026-12-04: Client deliverable
+
+### Added
+- Client report at `/report` (print or save as PDF): branded cover, headline dollars, findings written from fixed templates, value-by-status chart, top 25 exceptions by value at risk, unpriced shortages, open orders and PFEP, change since the last review, ABC and aging, data gaps, methodology and assumptions.
+- `GET /api/report` and `GET /api/report.xlsx` (Summary, Top exceptions, All rows, Part view, Methodology).
+- Comparisons report the dollar change (inventory value, excess, no movement, opportunity) when both runs have costs, shown in the comparison panel.
+- Sidebar links to the part view and the client report.
+- `_test_report.js` (7 tests: report figures equal the saved run, narrative states the same figures); API, workbook and browser tests for the report.
+
+## [2.4.0-phase3] 2026-12-04: Joined part view
+
+### Added
+- `server/lib/partView.js`: joins the client's latest saved inventory run, latest procurement run and PFEP register on part number (exact by default, optional normalized matching per client), with site matched to PO and PFEP plant.
+- Net coverage: on hand plus open PO quantity (ordered minus received, cancelled lines excluded) due inside the lead time, reclassified with the run's thresholds. Shows gross and net status, which shortages are covered by open POs, and which depend on POs that are already late.
+- PFEP compliance (below min, below reorder point, above max with dollars, within range, no parameters, no record) and parameter drift (reorder point vs lead time x usage, PFEP vs file lead time, unit mismatch) beyond a client tolerance.
+- Match-rate panel with unmatched examples and a count of parts that would match if part numbers were normalized; staleness warnings when PO or PFEP data is older than the inventory run.
+- `/parts` page and `GET /api/parts`; client settings for part matching, stale-data limit and drift tolerance.
+- `_test_partview.js` (12 tests) for every match case; API and browser tests for the part view.
+
+### Changed
+- Saved inventory runs record the full threshold set (`thresholdSet`).
+
+## [2.3.0-phase2] 2026-12-04: Dollars and segmentation
+
+### Added
+- Unit cost (or extended value) columns; cost falls back to the client's PFEP register. Rows carry inventory value, excess quantity and dollars above the excess threshold, shortage value, value at risk and annual usage value.
+- Summary dollars: total value, excess, dead stock excess, no movement, shortage, working-capital opportunity, value coverage, cost sources, aging buckets and ABC totals.
+- ABC classification by annual usage value (80/95 by default, configurable per client), with PFEP class as fallback for unpriced rows.
+- Per-client thresholds with per-class (A, B, C) overrides, validated on save and recorded on every run.
+- Last issue and last receipt date columns with aging (0-12, 12-24, over 24 months).
+- Inventory page: value KPIs, value-at-risk column (sortable), ABC filter, No Movement filter and count; dollar fields in CSV and XLSX exports.
+- Larger uploads for admin accounts: 25 MB and 250,000 rows (100,000 rows analyze in about 2 seconds).
+- `_test_value.js`: 12 hand-checked tests for the dollar math, ABC and thresholds; API tests for PFEP cost fallback and client thresholds.
+
+### Changed
+- Stock with zero usage is now **No Movement** (Medium) instead of No Usage Data (Low). No Usage Data remains for zero usage with nothing on hand.
+- Rule version is `inventory-3`. Runs saved earlier do not compare with new runs.
+- Comparison risk order includes No Movement, and the comparison basis includes the client thresholds.
+
+## [2.2.0-phase1] 2026-12-04: Client layer
+
+### Added
+- Clients (engagements): `clients` table, `/clients` management page and `/api/clients` (create, update, close, reopen, delete with typed code). Deleting a client removes its runs, PO data, PFEP parts and mapping profiles.
+- Sidebar client switcher; the active client is sent as `X-Client-Id` and verified server-side on every request. Users without clients get a default client.
+- Saved mapping profiles per client or for all clients (`/api/mapping-profiles`), offered and auto-applied in the inventory mapping review.
+- Per-client AI switch, off by default, enforced for inventory AI drafts and the procurement AI summary.
+- Per-client thresholds and report branding fields (used from Phase 2 and Phase 4).
+- Migration `supabase/migrations/0002_clients.sql`.
+- Tests: client isolation (runs, comparisons, PFEP parts, profiles), close and reopen, delete-all, cross-user access, AI switch; browser test for client switching and client-scoped history.
+
+### Changed
+- Inventory, procurement and PFEP uploads, saves and lists are scoped to the active client.
+- PFEP part numbers are unique per client (previously per user, so two clients with the same part number overwrote each other).
+- Comparisons choose and accept baselines only from the same client; the interim same-file-name guard is removed.
+- `PROCUREMENT_AI_SUMMARY` is replaced by the per-client AI switch.
+- Procurement and PFEP tables are server-only; signed-in browsers can no longer write them directly with the public key.
+
+## [2.1.0-phase0] 2026-12-04: Stabilize
+
+### Changed
+- Procurement and PFEP saves now persist a server-held snapshot of the upload analysis (`analysisId`), matching inventory. Browser-supplied lines, rows and alerts are no longer accepted. Saves are idempotent on the analysis id.
+- The procurement AI run summary is off by default. Set `PROCUREMENT_AI_SUMMARY=true` to send saved runs to the AI provider.
+- Automatic comparison baselines also require the same file name, so one company's file is never compared against another's. Phase 1 replaces this with client scoping.
+- `AI_MODEL` is now an optional override; when blank, `server/ai/config.js` `MODEL_MAP` chooses the model per helper.
+- `npm start` loads `.env` when present.
+
+### Fixed
+- Procurement dates such as `2026-02-30` were accepted from ISO timestamps; they are now rejected.
+- The PFEP import page never redirected after a successful save because the API returned `run_id` but the page checked `id`.
+
+### Added
+- `_test_modules.js`: 20 tests for procurement ingest and every scoring rule, supplier rollups and concentration, PFEP ingest and every register check.
+- Account-suite coverage for procurement and PFEP snapshot saves, forged payload rejection and duplicate saves.
+- ESLint (`npm run lint`), run in CI.
+
+### Removed
+- Unused files: `public/landing.html`, `public/landing.css`, `public/executiveSummary.js`, `public/js/dailySignal.js`, `public/js/startYourDay.js`, `client/lib/supabaseClient.js`; the unused `nodemailer` dependency and dead code flagged by lint.
+
+## [2.0.0] 2026-11-20: Inventory v2
+
+Summary of work between March and November 2026 (see git history for detail):
+- Procurement Copilot: PO ingest, five scoring rules, supplier rollups, insights and an AI run summary (March to April).
+- PFEP register import and checks (April).
+- Excel workbook imports with worksheet and header detection (July).
+- Premium dashboard refresh, AI safeguards and request policy (July).
+- Inventory v2 workbench: guided column review, calendar conversions, server-held snapshots for saves and exports, plant pilot, production safeguards (November).
+
 ## [Unreleased] — 2026-03-16
 
 ### Added — User Accounts & Saved History (Supabase)

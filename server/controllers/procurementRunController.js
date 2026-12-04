@@ -24,6 +24,11 @@ const { getPlanForUser }               = require('../../plans');
 const { supabaseAdmin }                = require('../../supabaseClient');
 const { deriveSupplierRollups }        = require('../lib/procurement/procurementAnalyzer');
 const { generateProcurementSummary }   = require('../ai/generateProcurementSummary');
+const { read: readSnapshot, forget }   = require('../lib/runSnapshots');
+const { getClient, ensureDefaultClient, resolveClient } = require('../lib/clients');
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 
 function logAccessDenied(route, userId, plan) {
   console.warn('[ACCESS_DENIED]', route, {
@@ -37,9 +42,8 @@ function logAccessDenied(route, userId, plan) {
 // ---------------------------------------------------------------------------
 // POST /api/procurement/runs — persist a complete procurement analysis run.
 //
-// Expects req.body to carry the full payload produced by the upload endpoint:
-//   { file_name, lines, supplierRollups, insights, actionCandidates, summary,
-//     meta, stats, warnings, errors, source_type }
+// Expects req.body = { analysisId } from the upload endpoint's response. The
+// scored lines, rollups and insights come from the server-held snapshot.
 //
 // Pipeline:
 //   1. Insert analysis_runs row (module_key = 'procurement')
@@ -66,6 +70,24 @@ async function saveProcurementRun(req, res) {
       return res.status(403).json({ error: 'Saved history is a Pro plan feature.' });
     }
 
+    // The save persists the server-held snapshot produced by the upload
+    // endpoint for this user. Browser-supplied results are never trusted.
+    const analysisId = req.body?.analysisId;
+    if (typeof analysisId !== 'string' || !UUID_RE.test(analysisId)) {
+      return res.status(400).json({ error: 'Choose a current analysis to save.' });
+    }
+    // A repeated save of the same analysis returns the run already stored.
+    const existing = await supabaseAdmin.from('analysis_runs')
+      .select('id, uploaded_at, module_key, part_count')
+      .eq('id', analysisId).eq('user_id', req.user.id).maybeSingle();
+    if (existing.data) {
+      return res.status(200).json({ ...existing.data, line_count: existing.data.part_count });
+    }
+    const snapshot = await readSnapshot(req.user.id, analysisId);
+    if (!snapshot || snapshot.module_key !== 'procurement') {
+      return res.status(409).json({ error: 'This analysis is out of date. Upload the PO file again to save it.' });
+    }
+
     const {
       file_name,
       lines            = [],
@@ -77,12 +99,17 @@ async function saveProcurementRun(req, res) {
       stats            = {},
       warnings         = [],
       errors           = [],
-      source_type,
-    } = req.body || {};
+    } = snapshot;
+    const source_type = 'manual';
 
     if (!Array.isArray(lines) || lines.length === 0) {
       return res.status(400).json({ error: 'No scored PO lines provided.' });
     }
+
+    const client = snapshot.clientId ? await getClient(req.user.id, snapshot.clientId) : await ensureDefaultClient(req.user.id);
+    if (!client) return res.status(409).json({ error: 'The client for this analysis no longer exists. Upload the file again.' });
+    if (client.closed_at) return res.status(409).json({ error: `${client.name} is closed. Reopen the client to save new runs.` });
+    const clientId = client.id;
 
     const userId   = req.user.id;
     const fileName = typeof file_name === 'string' ? file_name.slice(0, 255) : 'unknown';
@@ -97,8 +124,9 @@ async function saveProcurementRun(req, res) {
       ingestErrors:   errors,
     };
 
-    // ── AI executive summary (non-blocking — run saves even if AI fails) ──
-    try {
+    // ── AI executive summary (only when the client allows AI; non-blocking) ──
+    // The summary sends PO numbers, suppliers and descriptions to the provider.
+    if (client.ai_enabled) try {
       const aiResult = await generateProcurementSummary({
         summary,
         lines,
@@ -122,7 +150,9 @@ async function saveProcurementRun(req, res) {
     const { data: run, error: runErr } = await supabaseAdmin
       .from('analysis_runs')
       .insert({
+        id:             analysisId,
         user_id:        userId,
+        client_id:      clientId,
         file_name:      fileName,
         part_count:     lines.length,
         summary_json:   summaryJson,
@@ -153,6 +183,7 @@ async function saveProcurementRun(req, res) {
     const poLineRows = lines.map((l, idx) => ({
       run_id:           runId,
       user_id:          userId,
+      client_id:        clientId,
       po_number:        l.po_number,
       line_number:      l.line_number     || null,
       supplier:         l.supplier,
@@ -195,6 +226,7 @@ async function saveProcurementRun(req, res) {
       const rollupRows = supplierRollups.map(r => ({
         run_id:           runId,
         user_id:          userId,
+        client_id:        clientId,
         supplier:         r.supplier,
         line_count:       r.line_count        ?? 0,
         po_count:         r.po_count          ?? 0,
@@ -226,6 +258,7 @@ async function saveProcurementRun(req, res) {
       const insightRows = insights.map(i => ({
         run_id:             runId,
         user_id:            userId,
+        client_id:          clientId,
         insight_key:        i.id,
         category:           i.category,
         severity:           i.severity,
@@ -251,6 +284,7 @@ async function saveProcurementRun(req, res) {
       const actionRows = actionCandidates.map(a => ({
         run_id:   runId,
         user_id:  userId,
+        client_id: clientId,
         title:    `${a.po_number || 'PO'} / ${a.supplier || 'Supplier'} — ${a.severity || 'Review'}`,
         status:   'open',
       }));
@@ -262,6 +296,7 @@ async function saveProcurementRun(req, res) {
     }
 
     // ── Done ──────────────────────────────────────────────────────────────
+    forget(userId, analysisId);
     res.status(201).json({
       id:          run.id,
       uploaded_at: run.uploaded_at,
@@ -290,10 +325,14 @@ async function listProcurementRuns(req, res) {
       return res.status(403).json({ error: 'Saved history is a Pro plan feature.' });
     }
 
+    const scope = await resolveClient(req, req.user.id);
+    if (!scope.client) return res.status(scope.status).json({ error: scope.error });
+
     const { data, error } = await supabaseAdmin
       .from('analysis_runs')
-      .select('id, file_name, uploaded_at, part_count, summary_json, plan_at_upload, source_type, module_key')
+      .select('id, client_id, file_name, uploaded_at, part_count, summary_json, plan_at_upload, source_type, module_key')
       .eq('user_id', req.user.id)
+      .eq('client_id', scope.client.id)
       .eq('module_key', 'procurement')
       .order('uploaded_at', { ascending: false })
       .limit(50);
@@ -401,7 +440,6 @@ async function deleteProcurementRun(req, res) {
     }
 
     // Validate UUID format to return a clear 400 instead of a DB error.
-    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!UUID_RE.test(req.params.id)) {
       return res.status(400).json({ error: 'Invalid run ID format.' });
     }
