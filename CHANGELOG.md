@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.0-phase3] 2026-12-04: Joined part view
+
+### Added
+- `server/lib/partView.js`: joins the client's latest saved inventory run, latest procurement run and PFEP register on part number (exact by default, optional normalized matching per client), with site matched to PO and PFEP plant.
+- Net coverage: on hand plus open PO quantity (ordered minus received, cancelled lines excluded) due inside the lead time, reclassified with the run's thresholds. Shows gross and net status, which shortages are covered by open POs, and which depend on POs that are already late.
+- PFEP compliance (below min, below reorder point, above max with dollars, within range, no parameters, no record) and parameter drift (reorder point vs lead time x usage, PFEP vs file lead time, unit mismatch) beyond a client tolerance.
+- Match-rate panel with unmatched examples and a count of parts that would match if part numbers were normalized; staleness warnings when PO or PFEP data is older than the inventory run.
+- `/parts` page and `GET /api/parts`; client settings for part matching, stale-data limit and drift tolerance.
+- `_test_partview.js` (12 tests) for every match case; API and browser tests for the part view.
+
+### Changed
+- Saved inventory runs record the full threshold set (`thresholdSet`).
+
 ## [2.3.0-phase2] 2026-12-04: Dollars and segmentation
 
 ### Added

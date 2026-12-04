@@ -67,6 +67,10 @@ Every saved run, PFEP part, PO line and mapping profile belongs to a client. Cho
 
 The browser sends the active client in an `X-Client-Id` header; the server checks that the client belongs to the user on every request. Comparisons only use baselines from the same client.
 
+## Part view
+
+`/parts` joins the active client's latest saved inventory run, latest saved procurement run and PFEP register on part number. It shows coverage before and after open POs due inside the lead time, PFEP compliance (below min, below reorder point, above max), parameter drift and how well the files match. Part numbers match exactly unless the client is set to normalized matching. Save the inventory and procurement runs first; the view always uses saved data.
+
 ## Database migrations
 
 `supabase_migration.sql` is the baseline schema. Later changes live in `supabase/migrations/` as numbered files. Apply them in order, in a staging project first:

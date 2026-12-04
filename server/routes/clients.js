@@ -49,6 +49,28 @@ async function requirePro(req, res) {
   return false;
 }
 
+// Part-view settings: how part numbers match across files, when PO or PFEP
+// data counts as stale, and the tolerance for parameter drift.
+function validateSettings(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: 'Client settings are invalid.' };
+  const value = {};
+  if (input.part_match !== undefined) {
+    if (!['exact', 'normalized'].includes(input.part_match)) return { error: 'Part matching must be exact or normalized.' };
+    value.part_match = input.part_match;
+  }
+  if (input.stale_days !== undefined && input.stale_days !== '') {
+    const days = Number(input.stale_days);
+    if (!Number.isInteger(days) || days < 1 || days > 365) return { error: 'Stale data limit must be 1 to 365 days.' };
+    value.stale_days = days;
+  }
+  if (input.drift_tolerance !== undefined && input.drift_tolerance !== '') {
+    const tolerance = Number(input.drift_tolerance);
+    if (!(tolerance >= 0.05 && tolerance <= 2)) return { error: 'Drift tolerance must be between 0.05 and 2 (5% to 200%).' };
+    value.drift_tolerance = tolerance;
+  }
+  return { value };
+}
+
 function cleanName(value, max) {
   return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, max) : '';
 }
@@ -103,11 +125,9 @@ router.patch('/api/clients/:id', requireAuth, handle(async (req, res) => {
     update.thresholds = checked.value;
   }
   if (body.settings !== undefined) {
-    if (!body.settings || typeof body.settings !== 'object' || Array.isArray(body.settings) ||
-      JSON.stringify(body.settings).length > 4000) {
-      return res.status(400).json({ error: 'Client settings are invalid.' });
-    }
-    update.settings = body.settings;
+    const checked = validateSettings(body.settings);
+    if (checked.error) return res.status(400).json({ error: checked.error });
+    update.settings = checked.value;
   }
   if (body.branding !== undefined) {
     const accent = body.branding?.accent;

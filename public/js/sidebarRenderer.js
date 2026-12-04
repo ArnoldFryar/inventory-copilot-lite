@@ -128,6 +128,10 @@
   }
 
   // Static links
+  h += '<a href="/parts" class="sidebar-nav-item' + (pathname === '/parts' ? ' is-active' : '') + '">';
+  h += icon('dashboard');
+  h += '<span>Part view</span></a>';
+
   h += '<a href="/clients" class="sidebar-nav-item' + (pathname === '/clients' ? ' is-active' : '') + '">';
   h += icon('list');
   h += '<span>Clients</span></a>';

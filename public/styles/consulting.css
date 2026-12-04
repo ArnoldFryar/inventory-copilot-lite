@@ -148,3 +148,27 @@
   /* Client management is a desktop and tablet task; phones keep one nav row. */
   .inventory-workbench .mobile-workspace-nav a[href="/clients"] { display: none; }
 }
+
+/* ── Part view ────────────────────────────────────────────── */
+.cx-warnings { margin: 0; padding: 10px 14px 10px 30px; border: 1px solid #f3d38b; border-radius: 10px; background: #fffbeb; color: #7a4a06; font-size: 13px; }
+.cx-warnings li + li { margin-top: 4px; }
+.cx-dialog { width: min(880px, 94vw); max-height: 86vh; padding: 0; border: 1px solid var(--work-line, #d4dfe8); border-radius: 12px; background: #fff; color: var(--work-text, #172534); }
+.cx-dialog::backdrop { background: rgba(15, 23, 42, 0.35); }
+.cx-dialog-head { position: sticky; top: 0; display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--work-line, #d4dfe8); background: #fff; }
+.cx-dialog-head h3 { margin: 0; }
+#partDialogBody { padding: 14px 18px 20px; display: grid; gap: 10px; }
+#partDialogBody h4 { margin: 8px 0 0; font-size: 14px; }
+.cx-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
+.cx-facts dt { color: var(--work-muted, #485b6a); }
+.cx-facts dd { margin: 0; }
+#partsTable td .cx-note { margin-top: 2px; font-size: 12px; }
+.inventory-workbench .cx-table td { color: var(--work-text); opacity: 1; }
+.inventory-workbench .cx-table td strong { color: var(--work-text); }
+.inventory-workbench #matchingBody p { color: var(--work-text); }
+.inventory-workbench #matchingBody p.cx-note { color: var(--work-muted); }
+.inventory-workbench #partsTableCard .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; padding: 0; background: transparent; border: 0; }
+.inventory-workbench #partsTableCard .filter-input { flex: 1 1 280px; }
+.cx-dialog { position: fixed; inset: 0; margin: auto; height: fit-content; }
+.inventory-workbench .cx-table th { color: var(--work-muted); }
+.inventory-workbench .cx-table td { font-weight: 400; }
+.inventory-workbench .cx-table td:first-child strong { font-weight: 650; }

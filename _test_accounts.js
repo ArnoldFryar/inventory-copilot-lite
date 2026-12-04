@@ -276,6 +276,19 @@ async function verifyAccountInBrowser(base, mockUrl, account, file) {
     await page.locator('#saveRunBtn').click();
     await page.getByRole('button', { name: 'Open northwind.csv' }).waitFor();
     await shot(page, 'inventory-client');
+
+    // Part view for a client with inventory, open POs and PFEP.
+    const boltId = clientsOf(account).find(client => client.code === 'BOLT').id;
+    await page.evaluate(id => localStorage.setItem('opscopilot.activeClient', id), boltId);
+    await page.goto(base + '/parts');
+    await page.getByRole('heading', { name: 'Part view: Bolt Inc' }).waitFor();
+    await page.locator('#partsFilter').selectOption('');
+    await shot(page, 'parts');
+    await page.getByRole('button', { name: 'Details for P-1' }).click();
+    await page.getByRole('heading', { name: 'P-1' }).waitFor();
+    assert.match(await page.locator('#partDialogBody').innerText(), /PO-9/);
+    await shot(page, 'parts-detail');
+    await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('button', { name: 'Open near-limit-browser.csv' }).count(), 0);
     assert.deepEqual(faults, []);
     console.log(`Browser sign-in, recovery feedback, explicit save, reopen, filtered export, mapping reuse, client switch and client-scoped history passed. ${file.length} bytes / 49,000 rows rendered in ${elapsed} ms.`);
@@ -373,6 +386,34 @@ async function verifyClientIsolation({ request, post, pro, other, free }) {
   assert.equal(tuned.results[0].status, 'Excess Inventory');
   assert.equal(tuned.thresholds.EXCESS_RATIO, 1.5);
   await send('PATCH', `/api/clients/${bolt.id}`, pro, { thresholds: null }, bolt.id);
+
+  // Part view: inventory + open POs + PFEP for Bolt only.
+  const partsInventory = (await uploadTo(bolt.id, pro, 'Part No,Qty On Hand,ADU,Lead Time\nP-1,5,1,30\nMFG-1001-BRKT,700,10,30\n', 'bolt-parts.csv')).body;
+  assert.equal((await post('/api/runs', pro, { analysisId: partsInventory.analysisId })).status, 201);
+  const due = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const poForm = new FormData();
+  poForm.append('csvfile', new Blob([`PO Number,Supplier,Line Amount,Due Date,Item Code,Quantity Ordered,Quantity Received\nPO-9,Acme,500,${due},P-1,40,0\n`],
+    { type: 'text/csv' }), 'bolt-open-po.csv');
+  const poScored = await (await request('/api/procurement/upload', pro, { method: 'POST', body: poForm, headers: as(bolt.id) })).json();
+  assert.equal((await post('/api/procurement/runs', pro, { analysisId: poScored.analysisId })).status, 201);
+  assert.equal((await json(await request('/api/parts', free))).status, 403);
+  const view = (await json(await request('/api/parts', pro, { headers: as(bolt.id) }))).body;
+  assert.equal(view.client.code, 'BOLT');
+  assert.equal(view.inventoryRun.file_name, 'bolt-parts.csv');
+  assert.equal(view.procurementRun.file_name, 'bolt-open-po.csv');
+  const p1 = view.parts.find(item => item.part_number === 'P-1');
+  assert.equal(p1.gross_status, 'Urgent Stockout Risk');
+  assert.equal(p1.net_status, 'Healthy');
+  assert.equal(p1.covered_by_po, true);
+  const brktView = view.parts.find(item => item.part_number === 'MFG-1001-BRKT');
+  assert.equal(brktView.compliance, 'Above max');
+  assert.equal(brktView.value_above_max, 2500);
+  assert.equal(view.summary.covered_by_po, 1);
+  assert.equal(view.pfep.parts, 12);
+  assert.equal((await json(await request('/api/parts?inventoryRun=not-a-uuid', pro, { headers: as(bolt.id) }))).status, 400);
+  // Acme's part view never sees Bolt's POs or PFEP.
+  const acmeView = (await json(await request('/api/parts', pro, { headers: as(acme.id) }))).body;
+  assert.equal(acmeView.procurementRun, null);
 
   // Profiles: client-scoped ones stay with the client; global ones follow the user.
   const profile = { name: 'Acme ERP', mapping: { part_number: 'Part No', on_hand: 'Qty On Hand' } };

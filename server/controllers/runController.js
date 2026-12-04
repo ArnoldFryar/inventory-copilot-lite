@@ -60,7 +60,7 @@ async function createRun(req, res) {
   if (client.closed_at) return res.status(409).json({ error: `${client.name} is closed. Reopen the client to save new runs.` });
 
   const options = {
-    counts: result.summary, thresholds: result.thresholds, topPriority: result.topPriority,
+    counts: result.summary, thresholds: result.thresholds, thresholdSet: result.thresholdSet, topPriority: result.topPriority,
     analyzedAt: result.analyzedAt, columnAliases: result.columnAliases, columnMapping: result.columnMapping,
     worksheet: result.worksheet, ruleVersion: result.ruleVersion, inputScope: result.inputScope,
     missingColumns: result.missingColumns, usagePeriodDays: result.usagePeriodDays, leadTimeUnit: result.leadTimeUnit,
@@ -173,7 +173,7 @@ async function getAnalysis(user, id, saved) {
   const options = data.summary_json || {};
   return {
     clientId: data.client_id, results: data.results_json, summary: options.counts || options,
-    thresholds: options.thresholds, topPriority: options.topPriority,
+    thresholds: options.thresholds, thresholdSet: options.thresholdSet, topPriority: options.topPriority,
     analyzedAt: options.analyzedAt || data.uploaded_at, fileName: data.file_name,
     sourceType: data.source_type, worksheet: options.worksheet, columnMapping: options.columnMapping,
     ruleVersion: options.ruleVersion, usagePeriodDays: options.usagePeriodDays, leadTimeUnit: options.leadTimeUnit,

@@ -75,6 +75,7 @@
     var ratios = thresholds.ratios || {};
     var abc = thresholds.abc || {};
     var branding = client.branding || {};
+    var settings = client.settings || {};
     var message = el('p', { className: 'cx-note', role: 'status' });
 
     function report(text, ok) {
@@ -115,6 +116,19 @@
     form.appendChild(el('label', { className: 'cx-check' }, [aiBox, el('span', {
       text: 'Allow AI drafts and summaries for this client (sends selected part, PO and supplier facts to the AI provider)',
     })]));
+    var matchSelect = el('select', { name: 'part_match' }, [
+      el('option', { value: 'exact', text: 'Exact (case and leading zeros matter)' }),
+      el('option', { value: 'normalized', text: 'Normalized (letters and digits only, leading zeros ignored)' }),
+    ]);
+    matchSelect.value = settings.part_match || 'exact';
+    form.appendChild(el('details', {}, [
+      el('summary', { text: 'Part view settings' }),
+      el('div', { className: 'cx-form-grid' }, [
+        field('Part number matching', matchSelect, 'How inventory, PO and PFEP part numbers are matched.'),
+        field('Stale data limit (days)', numberInput('stale_days', settings.stale_days, '7'), 'Warn when PO or PFEP data is older than the inventory run by more than this.'),
+        field('Drift tolerance', numberInput('drift_tolerance', settings.drift_tolerance, '0.25'), 'Flag reorder point and lead time gaps beyond this share (0.25 = 25%).'),
+      ]),
+    ]));
     form.appendChild(el('details', {}, [
       el('summary', { text: 'Classification thresholds (blank uses the defaults)' }),
       ratioGrid,
@@ -136,7 +150,12 @@
         ai_enabled: aiBox.checked,
         branding: { accent: form.elements.accent.value.trim(), preparedFor: form.elements.preparedFor.value },
         thresholds: Object.assign({}, thresholds, { ratios: ratiosOut }),
+        settings: { part_match: matchSelect.value },
       };
+      var stale = readNumber(form, 'stale_days');
+      var drift = readNumber(form, 'drift_tolerance');
+      if (stale !== undefined) body.settings.stale_days = stale;
+      if (drift !== undefined) body.settings.drift_tolerance = drift;
       var a = readNumber(form, 'a_share');
       var b = readNumber(form, 'b_share');
       if (a !== undefined || b !== undefined) body.thresholds.abc = { a_share: a, b_share: b };
