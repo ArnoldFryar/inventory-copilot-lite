@@ -21,7 +21,13 @@ const authTokens = new Map(accounts.map((account, index) => {
 const tokenFor = account => [...authTokens].find(([, user]) => user.id === account.id)[0];
 const runs = new Map();
 const childTables = new Map(['procurement_po_lines', 'procurement_supplier_rollups', 'procurement_insights',
-  'procurement_action_items', 'pfep_parts'].map(name => [name, []]));
+  'procurement_action_items', 'pfep_parts', 'clients', 'mapping_profiles'].map(name => [name, []]));
+const rowDefaults = {
+  clients: () => ({ ai_enabled: false, thresholds: {}, settings: {}, branding: {}, closed_at: null,
+    created_at: new Date().toISOString(), updated_at: new Date().toISOString() }),
+  mapping_profiles: () => ({ created_at: new Date().toISOString(), updated_at: new Date().toISOString() }),
+};
+const clientsOf = account => childTables.get('clients').filter(row => row.user_id === account.id);
 const events = new Set();
 const providerPlans = new Map(accounts.map((_, index) => ['cus_test_' + index, index < 2 ? 'active' : 'inactive']));
 const subscriptions = new Map(accounts.map((user, index) => [user.id, {
@@ -46,7 +52,7 @@ function service() {
     const user = authTokens.get(req.headers.authorization?.slice(7));
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
 
     if (req.method === 'OPTIONS') return json(res, 204);
     if (url.pathname === '/auth/v1/token') {
@@ -96,7 +102,24 @@ function service() {
       return json(res, 201);
     }
     if (childTables.has(table) && req.method === 'POST') {
-      childTables.get(table).push(...(Array.isArray(body) ? body : [body]));
+      const store = childTables.get(table);
+      const incoming = (Array.isArray(body) ? body : [body]).map(row => ({
+        ...(rowDefaults[table]?.() || {}), ...row, ...(rowDefaults[table] ? { id: row.id || crypto.randomUUID() } : {}),
+      }));
+      const inserted = [];
+      for (const row of incoming) {
+        const conflict = table === 'clients' && store.find(other => other.user_id === row.user_id && other.code === row.code);
+        if (conflict) {
+          if ((req.headers.prefer || '').includes('ignore-duplicates')) continue;
+          return json(res, 409, { code: '23505', message: 'duplicate key' });
+        }
+        store.push(row);
+        inserted.push(row);
+      }
+      if ((req.headers.prefer || '').includes('return=representation')) {
+        return (req.headers.accept || '').includes('vnd.pgrst.object')
+          ? json(res, 201, inserted[0]) : json(res, 201, inserted);
+      }
       return json(res, 201);
     }
     if (table === 'user_subscriptions' && req.method === 'POST') {
@@ -107,6 +130,14 @@ function service() {
     for (const [name, filter] of params) {
       if (filter.startsWith('eq.')) rows = rows.filter(row => String(row[name]) === filter.slice(3));
       if (filter.startsWith('lt.')) rows = rows.filter(row => row[name] < filter.slice(3));
+    }
+    if (req.method === 'PATCH') {
+      for (const row of rows) Object.assign(row, body);
+      if (table === 'analysis_runs') for (const row of rows) runs.set(row.id, row);
+      if ((req.headers.accept || '').includes('vnd.pgrst.object')) {
+        return rows.length === 1 ? json(res, 200, rows[0]) : json(res, 406, { code: 'PGRST116' });
+      }
+      return json(res, 200, rows);
     }
     if (req.method === 'DELETE') {
       if (table === 'analysis_runs') for (const row of rows) runs.delete(row.id);
@@ -132,6 +163,12 @@ function service() {
 async function listen(server) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return 'http://127.0.0.1:' + server.address().port;
+}
+
+// Saves a full-page screenshot when TEST_SCREENSHOTS names a folder.
+async function shot(page, name) {
+  if (!process.env.TEST_SCREENSHOTS) return;
+  await page.screenshot({ path: path.join(process.env.TEST_SCREENSHOTS, name + '.png'), fullPage: true });
 }
 
 async function verifyAccountInBrowser(base, mockUrl, account, file) {
@@ -218,11 +255,132 @@ async function verifyAccountInBrowser(base, mockUrl, account, file) {
     await analyze();
     await page.getByRole('heading', { name: 'Review column mapping' }).waitFor();
     assert.equal(await page.locator('[name=on_hand]').inputValue(), '');
+
+    // Client switcher and client management page.
+    await page.locator('#sidebarClientSelect').waitFor();
+    await page.goto(base + '/clients');
+    await page.locator('#newClientName').fill('Northwind Plant');
+    await page.locator('#newClientCode').fill('NW');
+    await page.getByRole('button', { name: 'Create client' }).click();
+    const card = page.getByRole('article', { name: 'Northwind Plant' });
+    await card.waitFor();
+    await shot(page, 'clients');
+    await card.getByRole('button', { name: 'Make active' }).click();
+    await page.waitForURL(base + '/');
+    await page.locator('#sidebarClientSelect').waitFor();
+    assert.equal(await page.locator('#sidebarClientSelect option:checked').innerText(), 'Northwind Plant');
+    await choose('northwind.csv', 'SKU,Qty On Hand,ADU,Lead Time\nNW-1,5,1,30');
+    await analyze();
+    await resultRows.getByText('NW-1', { exact: true }).waitFor();
+    assert.match(await page.locator('#actionBarTimestamp').innerText(), /^Northwind Plant · northwind\.csv/);
+    await page.locator('#saveRunBtn').click();
+    await page.getByRole('button', { name: 'Open northwind.csv' }).waitFor();
+    await shot(page, 'inventory-client');
+    assert.equal(await page.getByRole('button', { name: 'Open near-limit-browser.csv' }).count(), 0);
     assert.deepEqual(faults, []);
-    console.log(`Browser sign-in, recovery feedback, explicit save, reopen, filtered export, and mapping reuse passed. ${file.length} bytes / 49,000 rows rendered in ${elapsed} ms.`);
+    console.log(`Browser sign-in, recovery feedback, explicit save, reopen, filtered export, mapping reuse, client switch and client-scoped history passed. ${file.length} bytes / 49,000 rows rendered in ${elapsed} ms.`);
   } finally {
     await browser.close();
   }
+}
+
+// Two clients with identical part numbers never see each other's runs, PFEP
+// parts, comparisons or profiles; closing blocks writes; deleting removes
+// every row the client owned and nothing else.
+async function verifyClientIsolation({ request, post, pro, other, free }) {
+  const json = async response => ({ status: response.status, body: response.status === 204 ? null : await response.json() });
+  const as = (clientId, headers = {}) => ({ ...headers, 'X-Client-Id': clientId });
+  const send = (method, route, account, body, clientId) => request(route, account, {
+    method, headers: as(clientId, { 'Content-Type': 'application/json' }), body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const inventory = 'Part No,Qty On Hand,ADU,Lead Time\nP-1,5,1,30\nP-2,500,1,10\n';
+  const uploadTo = async (clientId, account = pro, text = inventory, name = 'client-inventory.csv') => {
+    const form = new FormData();
+    form.append('csvfile', new Blob([text], { type: 'text/csv' }), name);
+    return json(await request('/upload', account, { method: 'POST', body: form, headers: as(clientId) }));
+  };
+  const pfepTo = async clientId => {
+    const form = new FormData();
+    form.append('csvfile', new Blob([await readFile(path.join(__dirname, 'public', 'sample-pfep.csv'))], { type: 'text/csv' }), 'pfep.csv');
+    return json(await request('/api/pfep/upload', pro, { method: 'POST', body: form, headers: as(clientId) }));
+  };
+
+  assert.equal((await post('/api/clients', free, { name: 'Free Co' })).status, 403);
+  const acme = (await json(await post('/api/clients', pro, { name: 'Acme Corp' }))).body;
+  const bolt = (await json(await post('/api/clients', pro, { name: 'Bolt Inc', code: 'BOLT' }))).body;
+  assert.equal(acme.code, 'ACME-CORP');
+  assert.equal(bolt.code, 'BOLT');
+  assert.equal(acme.ai_enabled, false);
+  assert.equal((await post('/api/clients', pro, { name: 'Bolt Again', code: 'BOLT' })).status, 409);
+  const listed = (await json(await request('/api/clients', pro))).body.clients.map(client => client.code);
+  assert.ok(listed.includes('ACME-CORP') && listed.includes('BOLT') && listed.includes('DEFAULT'));
+
+  // Another user cannot address these clients.
+  assert.equal((await uploadTo(acme.id, other)).status, 404);
+  assert.equal((await json(await request('/api/runs', other, { headers: as(acme.id) }))).status, 404);
+
+  const acmeRun = (await uploadTo(acme.id)).body;
+  assert.equal(acmeRun.client.code, 'ACME-CORP');
+  assert.equal((await post('/api/runs', pro, { analysisId: acmeRun.analysisId })).status, 201);
+  const boltFirst = (await uploadTo(bolt.id)).body;
+  assert.equal((await post('/api/runs', pro, { analysisId: boltFirst.analysisId })).status, 201);
+
+  const acmeRuns = (await json(await request('/api/runs', pro, { headers: as(acme.id) }))).body;
+  const boltRuns = (await json(await request('/api/runs', pro, { headers: as(bolt.id) }))).body;
+  assert.deepEqual(acmeRuns.map(run => run.id), [acmeRun.analysisId]);
+  assert.deepEqual(boltRuns.map(run => run.id), [boltFirst.analysisId]);
+
+  // Bolt's first run has an identical, earlier Acme run with the same basis;
+  // the automatic baseline must not pick it, and naming it is refused.
+  const firstCompare = (await json(await request(`/api/runs/${boltFirst.analysisId}/compare`, pro))).body;
+  assert.equal(firstCompare.hasPrior, false);
+  const crossCompare = (await json(await request(`/api/runs/${boltFirst.analysisId}/compare?baseline=${acmeRun.analysisId}`, pro))).body;
+  assert.equal(crossCompare.hasPrior, false);
+  assert.match(crossCompare.reason, /different client/);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const boltSecond = (await uploadTo(bolt.id, pro, inventory.replace('P-1,5', 'P-1,50'), 'bolt-december.csv')).body;
+  assert.equal((await post('/api/runs', pro, { analysisId: boltSecond.analysisId })).status, 201);
+  const secondCompare = (await json(await request(`/api/runs/${boltSecond.analysisId}/compare`, pro))).body;
+  assert.equal(secondCompare.hasPrior, true);
+  assert.equal(secondCompare.priorRunId, boltFirst.analysisId);
+
+  // The same PFEP part numbers in two clients are stored separately.
+  for (const client of [acme, bolt]) {
+    const imported = (await pfepTo(client.id)).body;
+    assert.equal((await post('/api/pfep/runs', pro, { analysisId: imported.analysisId })).status, 201);
+  }
+  const partsFor = async client => (await json(await request('/api/pfep/parts', pro, { headers: as(client.id) }))).body.parts;
+  assert.equal((await partsFor(acme)).length, 12);
+  assert.equal((await partsFor(bolt)).length, 12);
+  assert.ok((await partsFor(acme)).every(part => part.client_id === acme.id));
+
+  // Profiles: client-scoped ones stay with the client; global ones follow the user.
+  const profile = { name: 'Acme ERP', mapping: { part_number: 'Part No', on_hand: 'Qty On Hand' } };
+  assert.equal((await send('POST', '/api/mapping-profiles', pro, profile, acme.id)).status, 201);
+  assert.equal((await send('POST', '/api/mapping-profiles', pro, { ...profile, name: 'Plex standard', global: true }, acme.id)).status, 201);
+  assert.equal((await send('POST', '/api/mapping-profiles', pro, { name: 'Bad', mapping: [] }, acme.id)).status, 400);
+  const profilesFor = async client => (await json(await request('/api/mapping-profiles?module=inventory', pro, { headers: as(client.id) })))
+    .body.profiles.map(item => item.name).sort();
+  assert.deepEqual(await profilesFor(acme), ['Acme ERP', 'Plex standard']);
+  assert.deepEqual(await profilesFor(bolt), ['Plex standard']);
+
+  // Closed clients accept no new data until reopened.
+  assert.equal((await send('POST', `/api/clients/${bolt.id}/close`, pro, {}, bolt.id)).status, 200);
+  assert.equal((await uploadTo(bolt.id)).status, 409);
+  assert.equal((await send('POST', `/api/clients/${bolt.id}/reopen`, pro, {}, bolt.id)).status, 200);
+  assert.equal((await uploadTo(bolt.id)).status, 200);
+
+  // Deleting Acme needs its code and removes only Acme's data.
+  assert.equal((await send('DELETE', `/api/clients/${acme.id}`, pro, { confirm: 'WRONG' }, acme.id)).status, 400);
+  assert.equal((await send('DELETE', `/api/clients/${acme.id}`, other, { confirm: acme.code }, acme.id)).status, 404);
+  assert.equal((await send('DELETE', `/api/clients/${acme.id}`, pro, { confirm: acme.code.toLowerCase() }, acme.id)).status, 204);
+  assert.ok(![...runs.values()].some(run => run.client_id === acme.id));
+  for (const [table, rows] of childTables) {
+    assert.ok(!rows.some(row => row.client_id === acme.id || (table === 'clients' && row.id === acme.id)), table + ' still holds Acme rows');
+  }
+  assert.equal((await partsFor(bolt)).length, 12);
+  assert.ok([...runs.values()].some(run => run.client_id === bolt.id));
+  console.log('Client isolation: separate runs, comparisons, PFEP parts and profiles; close, reopen and delete-all passed.');
 }
 
 async function run() {
@@ -337,6 +495,8 @@ async function run() {
     }
     console.log('Procurement and PFEP snapshot saves, forged payload rejection, and duplicate save passed.');
 
+    await verifyClientIsolation({ request, post, pro, other, free });
+
     const workbookResponse = await post('/api/inventory/export.xlsx', pro, {
       analysisId: full.analysisId, saved: true, rowIds: [loaded.results_json[0].row_id],
     });
@@ -349,6 +509,15 @@ async function run() {
     const draftPayload = {
       analysisId: full.analysisId, saved: true, rowIds: [loaded.results_json[0].row_id], helperType: 'expedite_email',
     };
+    // AI is off by default per client; the draft is refused until it is on.
+    const blocked = await post('/api/ai-helper', pro, draftPayload);
+    assert.equal(blocked.status, 403);
+    assert.equal((await blocked.json()).code, 'ai_disabled');
+    const proDefault = clientsOf(pro).find(client => client.code === 'DEFAULT');
+    const patched = await request('/api/clients/' + proDefault.id, pro, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ai_enabled: true }),
+    });
+    assert.equal(patched.status, 200);
     const draft = await post('/api/ai-helper', pro, draftPayload);
     assert.equal(draft.status, 200);
     assert.match((await draft.json()).text, /00000 at East/);

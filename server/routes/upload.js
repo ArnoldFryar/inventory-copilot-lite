@@ -15,6 +15,7 @@ const { parseWorkbook, MAX_DATA_ROWS } = require('../../xlsxIngest');
 const { getPlan, getPlanForUser, applyPlanLimits } = require('../../plans');
 const { supabaseAdmin, verifyToken } = require('../../supabaseClient');
 const { retain } = require('../lib/runSnapshots');
+const { resolveClient, clientSummary } = require('../lib/clients');
 
 const router = express.Router();
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -147,6 +148,13 @@ async function analyzeUpload(req, res) {
       if (!user) return res.status(401).json({ error: 'Your session has expired. Sign in again to analyze this file.' });
       owner = user.id;
     }
+    // Signed-in analyses belong to the active client (X-Client-Id or default).
+    let client = null;
+    if (owner) {
+      const resolved = await resolveClient(req, owner, { write: true });
+      if (!resolved.client) return res.status(resolved.status).json({ error: resolved.error });
+      client = resolved.client;
+    }
     const plan = owner ? await getPlanForUser(owner, supabaseAdmin) : getPlan();
     if (entries.some(([row]) => Object.values(review.mapping).some(header => String(row[header] ?? '').length > 500))) {
       return res.status(422).json({ error: 'A mapped field contains more than 500 characters. Select inventory fields or shorten long descriptions.' });
@@ -167,6 +175,7 @@ async function analyzeUpload(req, res) {
       inputScope: review.missing.length ? 'limited' : 'ranked',
       missingColumns: review.missing, columnMapping: review.mapping, coverageBasis,
       usagePeriodDays: options.usagePeriodDays, leadTimeUnit: options.leadTimeUnit,
+      client: clientSummary(client), clientId: client?.id,
     });
     if (owner && plan.savedHistory && !result.resultsTruncated && result.sourceType === 'manual') {
       result.analysisId = await retain(owner, result);

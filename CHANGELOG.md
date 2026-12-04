@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.2.0-phase1] 2026-12-04: Client layer
+
+### Added
+- Clients (engagements): `clients` table, `/clients` management page and `/api/clients` (create, update, close, reopen, delete with typed code). Deleting a client removes its runs, PO data, PFEP parts and mapping profiles.
+- Sidebar client switcher; the active client is sent as `X-Client-Id` and verified server-side on every request. Users without clients get a default client.
+- Saved mapping profiles per client or for all clients (`/api/mapping-profiles`), offered and auto-applied in the inventory mapping review.
+- Per-client AI switch, off by default, enforced for inventory AI drafts and the procurement AI summary.
+- Per-client thresholds and report branding fields (used from Phase 2 and Phase 4).
+- Migration `supabase/migrations/0002_clients.sql`.
+- Tests: client isolation (runs, comparisons, PFEP parts, profiles), close and reopen, delete-all, cross-user access, AI switch; browser test for client switching and client-scoped history.
+
+### Changed
+- Inventory, procurement and PFEP uploads, saves and lists are scoped to the active client.
+- PFEP part numbers are unique per client (previously per user, so two clients with the same part number overwrote each other).
+- Comparisons choose and accept baselines only from the same client; the interim same-file-name guard is removed.
+- `PROCUREMENT_AI_SUMMARY` is replaced by the per-client AI switch.
+- Procurement and PFEP tables are server-only; signed-in browsers can no longer write them directly with the public key.
+
 ## [2.1.0-phase0] 2026-12-04: Stabilize
 
 ### Changed

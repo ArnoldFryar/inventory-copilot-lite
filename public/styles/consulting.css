@@ -1,0 +1,134 @@
+/* =========================================================
+   consulting.css
+   Client switcher, client management, joined part view and
+   client report. Uses the light workbench palette where the
+   page body has .inventory-workbench; the switcher inherits
+   colours so it reads on the dark module pages too.
+   ======================================================= */
+
+/* ── Sidebar client switcher ──────────────────────────────── */
+.sidebar-client {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--border, rgba(148, 163, 184, 0.12));
+}
+.sidebar-client[hidden] { display: none; }
+.sidebar-client-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.sidebar-client-row { display: flex; gap: 8px; align-items: center; }
+.sidebar-client-select {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+.sidebar-client-select option { color: #172534; background: #fff; }
+.sidebar-client-manage { font-size: 12px; white-space: nowrap; color: inherit; opacity: 0.85; }
+.inventory-workbench .sidebar-client { border-color: var(--work-line); color: var(--work-text); }
+.inventory-workbench .sidebar-client-select { border-color: var(--work-control); background: #fff; }
+
+/* ── Shared consulting page pieces ────────────────────────── */
+.cx-page-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; }
+.cx-page-head h2 { margin: 0; }
+.cx-page-head p { margin: 4px 0 0; }
+.cx-muted { color: var(--work-muted, #485b6a); }
+.cx-note { font-size: 13px; color: var(--work-muted, #485b6a); }
+.cx-error { color: #a61b1b; font-weight: 600; }
+.cx-success { color: #0d6b47; font-weight: 600; }
+.cx-btn {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--work-control, #718397);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--work-text, #172534);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.cx-btn:hover { border-color: var(--work-brand, #08655e); color: var(--work-brand, #08655e); }
+.cx-btn-primary { background: var(--work-brand, #08655e); border-color: var(--work-brand, #08655e); color: #fff; }
+.cx-btn-primary:hover { background: #064e48; color: #fff; }
+.cx-btn-danger { border-color: #b42318; color: #b42318; }
+.cx-btn-danger:hover { background: #fef3f2; color: #912018; border-color: #912018; }
+.cx-btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+
+.cx-field { display: grid; gap: 4px; font-size: 13px; }
+.cx-field span { font-weight: 600; color: var(--work-text, #172534); }
+.cx-field input, .cx-field select {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--work-control, #718397);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--work-text, #172534);
+  font: inherit;
+}
+.cx-field small { color: var(--work-muted, #485b6a); }
+.cx-check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.cx-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.cx-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.cx-table-wrap { width: 100%; overflow-x: auto; }
+.cx-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cx-table th, .cx-table td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--work-line, #d4dfe8); vertical-align: top; }
+.cx-table th { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--work-muted, #485b6a); background: #f4f7fa; }
+.cx-table td.num, .cx-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.cx-table tbody tr:hover { background: #f8fbfc; }
+
+.cx-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #eef2f6;
+  color: #33475b;
+}
+.cx-pill-high { background: #fde8e8; color: #9b1c1c; }
+.cx-pill-medium { background: #fdf0d5; color: #8a4b08; }
+.cx-pill-low { background: #e6f3f1; color: #0b5c55; }
+.cx-pill-closed { background: #eef2f6; color: #485b6a; }
+
+.cx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.cx-kpi { padding: 14px; border: 1px solid var(--work-line, #d4dfe8); border-radius: 12px; background: #fff; }
+.cx-kpi strong { display: block; font-size: 22px; line-height: 1.2; color: var(--work-text, #172534); font-variant-numeric: tabular-nums; }
+.cx-kpi span { font-size: 12px; color: var(--work-muted, #485b6a); }
+
+/* ── Clients page ─────────────────────────────────────────── */
+.cx-client-list { display: grid; gap: 12px; }
+.cx-client { display: grid; gap: 14px; }
+.cx-client-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.cx-client-head h3 { margin: 0; font-size: 18px; }
+.cx-client-meta { font-size: 12px; color: var(--work-muted, #485b6a); }
+.cx-client details summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--work-link, #155ba4); }
+.cx-client details[open] summary { margin-bottom: 10px; }
+.cx-danger-zone { padding: 12px; border: 1px solid #f3c9c4; border-radius: 10px; background: #fffaf9; }
+
+/* Workbench control overrides: the workbench styles every button and input,
+   so the consulting variants restate their colours with matching weight. */
+.inventory-workbench .cx-btn-primary { background: var(--work-brand) !important; border-color: var(--work-brand) !important; color: #fff !important; }
+.inventory-workbench .cx-btn-primary:hover:not(:disabled) { background: #064f49 !important; }
+.inventory-workbench .cx-btn-danger { color: #b42318; border-color: #b42318; }
+.inventory-workbench .cx-btn-danger:hover:not(:disabled) { background: #fef3f2; }
+.inventory-workbench .cx-field input:not([type=checkbox]),
+.inventory-workbench .cx-field select { height: 40px; min-height: 40px; padding: 7px 12px; }
+.inventory-workbench .cx-form-grid .cx-actions { align-self: start; padding-top: 22px; }

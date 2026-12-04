@@ -146,6 +146,7 @@ app.use(express.json({ limit: '10mb' }));
 // Route modules
 // ---------------------------------------------------------------------------
 app.use(require('./server/routes/system'));
+app.use(require('./server/routes/clients'));
 app.use(require('./server/routes/billing'));
 app.use(require('./server/routes/history'));
 app.use(require('./server/routes/inventoryExport'));

@@ -651,6 +651,8 @@
     }, 2400);
   }
 
+  App.showToast = showToast;
+
   /* ── Daily copy counter (localStorage) ────────────────────────────── */
   var COPY_COUNT_KEY = 'opscopilot_copy_count';
 

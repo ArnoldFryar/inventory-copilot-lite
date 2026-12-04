@@ -239,7 +239,9 @@
     element('analysisTitle').textContent = data.sourceType === 'sample' || state.analysisSource === 'sample'
       ? 'Sample inventory review' : 'Inventory review';
     const date = data.analyzedAt ? new Date(data.analyzedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '';
-    element('actionBarTimestamp').textContent = [data.fileName || 'Inventory upload', data.worksheet,
+    const activeClient = window.ClientContext && window.ClientContext.current();
+    const clientName = (data.client && data.client.name) || (activeClient && activeClient.name) || '';
+    element('actionBarTimestamp').textContent = [clientName, data.fileName || 'Inventory upload', data.worksheet,
       count(totals.total) + ' rows', count(scored) + ' scored', date].filter(Boolean).join(' · ');
     const messages = [];
     if (!scored) messages.push('No shortage rating is available. Review missing or invalid inputs.');

@@ -55,6 +55,22 @@ Uploads for the inventory module are staged in the OS temp folder; procurement a
 
 Run `npm run lint` before committing; CI runs lint, every test suite and `npm audit`.
 
+## Clients
+
+Every saved run, PFEP part, PO line and mapping profile belongs to a client. Choose the active client in the sidebar and manage clients at `/clients`: create, rename, switch AI on or off (off by default), set thresholds and report branding, close at the end of an engagement, or delete a client with all of its data. A signed-in user without clients gets a default "My company" client automatically, so self-serve accounts work unchanged.
+
+The browser sends the active client in an `X-Client-Id` header; the server checks that the client belongs to the user on every request. Comparisons only use baselines from the same client.
+
+## Database migrations
+
+`supabase_migration.sql` is the baseline schema. Later changes live in `supabase/migrations/` as numbered files. Apply them in order, in a staging project first:
+
+| File | Adds |
+| --- | --- |
+| `0002_clients.sql` | `clients`, `mapping_profiles`, `client_id` on runs, PFEP parts and procurement tables; backfills existing data to an "Internal" client; makes those tables server-only |
+
+Apply a migration before deploying the code that needs it.
+
 ## Configuration
 
 All classification thresholds are centralised in [`config.js`](config.js). Adjust values there; do not hard-code thresholds in `analyzer.js`.

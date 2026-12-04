@@ -31,7 +31,7 @@ async function retain(owner, analysis) {
   while (usedBytes + payload.length > MAX_BYTES || snapshots.size >= 128) {
     remove(snapshots.keys().next().value);
   }
-  snapshots.set(id, { owner, payload, expires: Date.now() + TTL_MS });
+  snapshots.set(id, { owner, client: analysis?.clientId || null, payload, expires: Date.now() + TTL_MS });
   usedBytes += payload.length;
   return id;
 }
@@ -50,4 +50,11 @@ function forget(owner, id) {
   if (snapshots.get(id)?.owner === owner) remove(id);
 }
 
-module.exports = { retain, read, forget };
+// Drops every unsaved analysis for a client, used when its data is deleted.
+function forgetClient(owner, clientId) {
+  for (const [id, entry] of snapshots) {
+    if (entry.owner === owner && entry.client === clientId) remove(id);
+  }
+}
+
+module.exports = { retain, read, forget, forgetClient };

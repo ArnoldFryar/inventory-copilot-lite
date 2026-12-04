@@ -27,6 +27,7 @@ const { ingestPFEPCsv }   = require('../lib/pfep/pfepIngest');
 const { analyzeRegister } = require('../lib/pfep/pfepAnalyzer');
 const requireAuth         = require('../middleware/requireAuth');
 const { optionalUser }    = require('../lib/optionalUser');
+const { resolveClient, clientSummary } = require('../lib/clients');
 const { retain }          = require('../lib/runSnapshots');
 const {
   savePFEPRun,
@@ -180,7 +181,16 @@ router.post('/api/pfep/upload', uploadLimiter, (req, res) => {
       if (expired) {
         return res.status(401).json({ error: 'Your session has expired. Sign in again to import this file.' });
       }
-      if (user) payload.analysisId = await retain(user.id, payload);
+      if (user) {
+        const resolved = await resolveClient(req, user.id, { write: true });
+        if (!resolved.client) {
+          if (!res.headersSent) res.status(resolved.status).json({ error: resolved.error });
+          return;
+        }
+        payload.client = clientSummary(resolved.client);
+        payload.clientId = resolved.client.id;
+        payload.analysisId = await retain(user.id, payload);
+      }
     } catch (snapshotErr) {
       console.error('[pfep/upload] snapshot failed:', snapshotErr.message);
     }

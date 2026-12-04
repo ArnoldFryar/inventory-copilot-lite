@@ -27,6 +27,7 @@ const { ingestPOCsv }      = require('../lib/procurement/procurementIngest');
 const { analyzeRows }      = require('../lib/procurement/procurementAnalyzer');
 const requireAuth          = require('../middleware/requireAuth');
 const { optionalUser }     = require('../lib/optionalUser');
+const { resolveClient, clientSummary } = require('../lib/clients');
 const { retain }           = require('../lib/runSnapshots');
 const {
   saveProcurementRun,
@@ -183,7 +184,16 @@ router.post('/api/procurement/upload', uploadLimiter, (req, res) => {
           if (!res.headersSent) res.status(401).json({ error: 'Your session has expired. Sign in again to analyze this file.' });
           return;
         }
-        if (user) payload.analysisId = await retain(user.id, payload);
+        if (user) {
+          const resolved = await resolveClient(req, user.id, { write: true });
+          if (!resolved.client) {
+            if (!res.headersSent) res.status(resolved.status).json({ error: resolved.error });
+            return;
+          }
+          payload.client = clientSummary(resolved.client);
+          payload.clientId = resolved.client.id;
+          payload.analysisId = await retain(user.id, payload);
+        }
       } catch (snapshotErr) {
         console.error('[procurement/upload] snapshot failed:', snapshotErr.message);
       }

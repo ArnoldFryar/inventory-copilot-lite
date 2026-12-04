@@ -89,6 +89,9 @@
   h += '<span class="sidebar-logo-module">' + esc(current.shortName) + '</span>';
   h += '</div></div></div>';
 
+  // Active client switcher, filled by clientContext.js for signed-in users.
+  h += '<div id="sidebarClient" class="sidebar-client" hidden></div>';
+
   // Nav
   h += '<div class="sidebar-nav">';
   h += '<div class="sidebar-section-label">Modules</div>';
@@ -125,6 +128,10 @@
   }
 
   // Static links
+  h += '<a href="/clients" class="sidebar-nav-item' + (pathname === '/clients' ? ' is-active' : '') + '">';
+  h += icon('list');
+  h += '<span>Clients</span></a>';
+
   h += '<a href="/billing.html" class="sidebar-nav-item">';
   h += icon('billing');
   h += '<span>Billing &amp; Plan</span></a>';

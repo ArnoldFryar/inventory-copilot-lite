@@ -25,14 +25,10 @@ const { supabaseAdmin }                = require('../../supabaseClient');
 const { deriveSupplierRollups }        = require('../lib/procurement/procurementAnalyzer');
 const { generateProcurementSummary }   = require('../ai/generateProcurementSummary');
 const { read: readSnapshot, forget }   = require('../lib/runSnapshots');
+const { getClient, ensureDefaultClient, resolveClient } = require('../lib/clients');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// AI run summaries send PO numbers, suppliers and descriptions to the AI
-// provider, so they run only when explicitly enabled.
-function procurementAiEnabled() {
-  return process.env.PROCUREMENT_AI_SUMMARY === 'true';
-}
 
 function logAccessDenied(route, userId, plan) {
   console.warn('[ACCESS_DENIED]', route, {
@@ -110,6 +106,11 @@ async function saveProcurementRun(req, res) {
       return res.status(400).json({ error: 'No scored PO lines provided.' });
     }
 
+    const client = snapshot.clientId ? await getClient(req.user.id, snapshot.clientId) : await ensureDefaultClient(req.user.id);
+    if (!client) return res.status(409).json({ error: 'The client for this analysis no longer exists. Upload the file again.' });
+    if (client.closed_at) return res.status(409).json({ error: `${client.name} is closed. Reopen the client to save new runs.` });
+    const clientId = client.id;
+
     const userId   = req.user.id;
     const fileName = typeof file_name === 'string' ? file_name.slice(0, 255) : 'unknown';
     const srcValid = source_type === 'sample' || source_type === 'manual';
@@ -123,8 +124,9 @@ async function saveProcurementRun(req, res) {
       ingestErrors:   errors,
     };
 
-    // ── AI executive summary (opt-in, non-blocking — run saves even if AI fails) ──
-    if (procurementAiEnabled()) try {
+    // ── AI executive summary (only when the client allows AI; non-blocking) ──
+    // The summary sends PO numbers, suppliers and descriptions to the provider.
+    if (client.ai_enabled) try {
       const aiResult = await generateProcurementSummary({
         summary,
         lines,
@@ -150,6 +152,7 @@ async function saveProcurementRun(req, res) {
       .insert({
         id:             analysisId,
         user_id:        userId,
+        client_id:      clientId,
         file_name:      fileName,
         part_count:     lines.length,
         summary_json:   summaryJson,
@@ -180,6 +183,7 @@ async function saveProcurementRun(req, res) {
     const poLineRows = lines.map((l, idx) => ({
       run_id:           runId,
       user_id:          userId,
+      client_id:        clientId,
       po_number:        l.po_number,
       line_number:      l.line_number     || null,
       supplier:         l.supplier,
@@ -222,6 +226,7 @@ async function saveProcurementRun(req, res) {
       const rollupRows = supplierRollups.map(r => ({
         run_id:           runId,
         user_id:          userId,
+        client_id:        clientId,
         supplier:         r.supplier,
         line_count:       r.line_count        ?? 0,
         po_count:         r.po_count          ?? 0,
@@ -253,6 +258,7 @@ async function saveProcurementRun(req, res) {
       const insightRows = insights.map(i => ({
         run_id:             runId,
         user_id:            userId,
+        client_id:          clientId,
         insight_key:        i.id,
         category:           i.category,
         severity:           i.severity,
@@ -278,6 +284,7 @@ async function saveProcurementRun(req, res) {
       const actionRows = actionCandidates.map(a => ({
         run_id:   runId,
         user_id:  userId,
+        client_id: clientId,
         title:    `${a.po_number || 'PO'} / ${a.supplier || 'Supplier'} — ${a.severity || 'Review'}`,
         status:   'open',
       }));
@@ -318,10 +325,14 @@ async function listProcurementRuns(req, res) {
       return res.status(403).json({ error: 'Saved history is a Pro plan feature.' });
     }
 
+    const scope = await resolveClient(req, req.user.id);
+    if (!scope.client) return res.status(scope.status).json({ error: scope.error });
+
     const { data, error } = await supabaseAdmin
       .from('analysis_runs')
-      .select('id, file_name, uploaded_at, part_count, summary_json, plan_at_upload, source_type, module_key')
+      .select('id, client_id, file_name, uploaded_at, part_count, summary_json, plan_at_upload, source_type, module_key')
       .eq('user_id', req.user.id)
+      .eq('client_id', scope.client.id)
       .eq('module_key', 'procurement')
       .order('uploaded_at', { ascending: false })
       .limit(50);
