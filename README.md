@@ -24,50 +24,36 @@ Upload a CSV or XLSX export up to 5 MB and 50,000 rows. OpsCopilot can suggest c
 
 Signed-in users may remember mappings in the current browser. Missing inputs remain visible as data needs. Confirm open POs, allocations and demand in the ERP before acting on coverage results.
 
-## Active App Structure
-
-The following files and directories are **canonical** — they constitute the entire active application. Do not add business logic outside this tree.
+## App structure
 
 ```
-inventory-copilot-lite/          ← repo root
-│
-├── server.js                    ← Express server, file upload & routes
-├── analyzer.js                  ← Core classification logic (do not edit thresholds here)
-├── config.js                    ← All tunable thresholds live here
-├── columnMap.js                 ← Header alias resolution & BOM handling
-├── csvIngest.js                 ← Encoding detection, header-row finder, CSV parsing
-├── xlsxIngest.js                ← Safe workbook parsing, worksheet/header detection
-├── plans.js                     ← Plan model (free/pro) & limit enforcement
-├── supabaseClient.js            ← Server-side Supabase client & JWT verification
-├── supabase_migration.sql       ← Database schema (run once in Supabase SQL Editor)
-├── .env.example                 ← Template for required environment variables
-├── package.json
-├── package-lock.json
-│
-├── public/                      ← Static frontend (served by Express)
-│   ├── index.html
-│   ├── script.js
-│   ├── style.css
-│   ├── analytics.js
-│   ├── auth.js                  ← Frontend auth module (CDN Supabase SDK)
-│   └── sample.csv               ← Example upload for manual testing
-│
-├── uploads/                     ← Transient upload staging (gitignored)
-│
-├── _test_regression.js          ← Deterministic regression and policy checks
-└── _test_http.js                ← HTTP security and route-contract checks
+inventory-copilot-lite/
+├── server.js                 Express bootstrap: security headers, static files, route mounting
+├── analyzer.js               Inventory classification (thresholds live in config.js)
+├── columnMap.js              Inventory header aliases and resolution
+├── csvIngest.js / xlsxIngest.js   CSV and workbook parsing, encoding and header detection
+├── comparator.js             Run-to-run comparison rules (see COMPARISON_RULES.md)
+├── plans.js                  Free/Pro entitlements and Stripe configuration
+├── aiHelpers.js              AI draft helpers (OpenAI-compatible API)
+├── supabaseClient.js         Server-side Supabase client and token verification
+├── supabase_migration.sql    Database schema
+├── server/
+│   ├── routes/               HTTP routes (upload, history, export, ai, billing, procurement, pfep, ...)
+│   ├── controllers/          Route handlers with persistence logic
+│   ├── lib/                  Procurement and PFEP engines, snapshots, plan access, telemetry
+│   ├── middleware/           requireAuth
+│   └── ai/                   Prompts and model map
+├── public/                   Static frontend (vanilla JS, no build step)
+├── _test_regression.js       Inventory engine and policy tests
+├── _test_modules.js          Procurement and PFEP engine tests
+├── _test_http.js             HTTP security and route-contract tests
+├── _test_accounts.js         Accounts, saves, export, AI and billing against a mock Supabase
+└── _test_workbench.js        Browser workflow tests (Playwright)
 ```
 
-### What was removed and why
+Uploads for the inventory module are staged in the OS temp folder; procurement and PFEP uploads use `uploads/`. Both are deleted after processing. Saved runs for every module are written from a server-held snapshot of the analysis, never from a browser payload.
 
-| Removed | Reason |
-|---|---|
-| `inventory-copilot-lite/` sub-folder | Older prototype that predates the current architecture. It used OpenAI, `cors`, and `dotenv` but had no rate-limiting, no column-alias resolution, no BOM handling, and no test suite. All functionality it provided has been superseded by the root-level app. |
-| `inventory-copilot-lite/node_modules/` | Contained dependencies for the removed prototype only; no longer needed. |
-
-> **node_modules is gitignored.** Run `npm install` after cloning to restore dependencies.
-
----
+Run `npm run lint` before committing; CI runs lint, every test suite and `npm audit`.
 
 ## Configuration
 
@@ -108,7 +94,7 @@ Open the **SQL Editor** in your Supabase dashboard and paste the contents of [`s
 
 ### 3. Set environment variables
 
-Copy `.env.example` to `.env` and fill in the three Supabase values:
+Copy `.env.example` to `.env` and fill in the three Supabase values (`npm start` loads `.env` automatically):
 
 ```bash
 SUPABASE_URL=https://your-project.supabase.co

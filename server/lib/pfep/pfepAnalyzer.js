@@ -11,18 +11,10 @@
 // Shape references: server/lib/pfep/types.js
 // ---------------------------------------------------------------------------
 
-const { VALID_ALERT_TYPES } = require('./types');
-
 // ---------------------------------------------------------------------------
 // Severity ranking — higher = worse.
 // ---------------------------------------------------------------------------
 const SEVERITY_RANK = { High: 3, Medium: 2, Low: 1 };
-
-function maxSeverity(...severities) {
-  return severities.reduce((best, s) =>
-    (SEVERITY_RANK[s] || 0) > (SEVERITY_RANK[best] || 0) ? s : best
-  , 'Low');
-}
 
 // ---------------------------------------------------------------------------
 // analyzeRegister

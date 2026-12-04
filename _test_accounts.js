@@ -2,7 +2,9 @@
 
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
+const crypto = require('node:crypto');
 const http = require('node:http');
+const path = require('node:path');
 const ExcelJS = require('exceljs');
 
 const accounts = [
@@ -18,6 +20,8 @@ const authTokens = new Map(accounts.map((account, index) => {
 }));
 const tokenFor = account => [...authTokens].find(([, user]) => user.id === account.id)[0];
 const runs = new Map();
+const childTables = new Map(['procurement_po_lines', 'procurement_supplier_rollups', 'procurement_insights',
+  'procurement_action_items', 'pfep_parts'].map(name => [name, []]));
 const events = new Set();
 const providerPlans = new Map(accounts.map((_, index) => ['cus_test_' + index, index < 2 ? 'active' : 'inactive']));
 const subscriptions = new Map(accounts.map((user, index) => [user.id, {
@@ -76,11 +80,23 @@ function service() {
     else if (table === 'stripe_processed_events') rows = [...events].map(id => ({ id }));
     else if (table === 'user_subscriptions') rows = [...subscriptions.values()];
     else if (table === 'analysis_runs') rows = [...runs.values()];
+    else if (childTables.has(table)) rows = childTables.get(table);
     else if (table === 'events' && req.method === 'POST') return json(res, 201);
     else return json(res, 404, { message: 'Unexpected test service request' });
 
     if (table === 'analysis_runs' && req.method === 'POST') {
-      if (!runs.has(body.id)) runs.set(body.id, body);
+      const inserted = (Array.isArray(body) ? body : [body]).map(row => ({
+        uploaded_at: new Date().toISOString(), ...row, id: row.id || crypto.randomUUID(),
+      }));
+      for (const row of inserted) if (!runs.has(row.id)) runs.set(row.id, row);
+      if ((req.headers.prefer || '').includes('return=representation')) {
+        return (req.headers.accept || '').includes('vnd.pgrst.object')
+          ? json(res, 201, inserted[0]) : json(res, 201, inserted);
+      }
+      return json(res, 201);
+    }
+    if (childTables.has(table) && req.method === 'POST') {
+      childTables.get(table).push(...(Array.isArray(body) ? body : [body]));
       return json(res, 201);
     }
     if (table === 'user_subscriptions' && req.method === 'POST') {
@@ -93,7 +109,8 @@ function service() {
       if (filter.startsWith('lt.')) rows = rows.filter(row => row[name] < filter.slice(3));
     }
     if (req.method === 'DELETE') {
-      for (const row of rows) runs.delete(row.id);
+      if (table === 'analysis_runs') for (const row of rows) runs.delete(row.id);
+      else if (childTables.has(table)) childTables.set(table, childTables.get(table).filter(row => !rows.includes(row)));
       return json(res, 204);
     }
     if (params.get('order')?.startsWith('uploaded_at.desc')) {
@@ -294,6 +311,31 @@ async function run() {
     await request('/api/runs/' + full.analysisId, other, { method: 'DELETE' });
     assert.equal(runs.size, 1);
     console.log('Pro, Free, owner isolation, duplicate save, and 49,000-row reload passed.');
+
+    // Procurement and PFEP saves persist the server snapshot, never a browser payload.
+    const moduleUpload = async (route, account, sample) => {
+      const form = new FormData();
+      form.append('csvfile', new Blob([await readFile(path.join(__dirname, 'public', sample))], { type: 'text/csv' }), sample);
+      return request(route, account, { method: 'POST', body: form });
+    };
+    for (const [module, sample, table, expected] of [
+      ['procurement', 'sample-po.csv', 'procurement_po_lines', 16],
+      ['pfep', 'sample-pfep.csv', 'pfep_parts', 12],
+    ]) {
+      const anonymous = await (await moduleUpload(`/api/${module}/upload`, null, sample)).json();
+      assert.equal(anonymous.analysisId, undefined);
+      const scored = await (await moduleUpload(`/api/${module}/upload`, pro, sample)).json();
+      assert.ok(scored.analysisId, module + ' upload returns an analysis id when signed in');
+      assert.equal((await post(`/api/${module}/runs`, pro, { lines: [{ po_number: 'forged' }], rows: [{ part_number: 'forged' }] })).status, 400);
+      assert.equal((await post(`/api/${module}/runs`, other, { analysisId: scored.analysisId })).status, 409);
+      assert.equal((await post(`/api/${module}/runs`, free, { analysisId: scored.analysisId })).status, 403);
+      const first = await post(`/api/${module}/runs`, pro, { analysisId: scored.analysisId });
+      assert.equal(first.status, 201);
+      assert.equal((await post(`/api/${module}/runs`, pro, { analysisId: scored.analysisId })).status, 200);
+      assert.equal(childTables.get(table).length, expected);
+      assert.equal(runs.get(scored.analysisId).module_key, module);
+    }
+    console.log('Procurement and PFEP snapshot saves, forged payload rejection, and duplicate save passed.');
 
     const workbookResponse = await post('/api/inventory/export.xlsx', pro, {
       analysisId: full.analysisId, saved: true, rowIds: [loaded.results_json[0].row_id],

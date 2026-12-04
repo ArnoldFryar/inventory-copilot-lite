@@ -21,8 +21,10 @@
  */
 const AI_CONFIG = {
   apiKey:  (process.env.OPENAI_API_KEY || '').trim(),
-  // AI_MODEL env var overrides the route-selected model (useful in dev/demo).
-  // In production the model is chosen per helper type via server/ai/config.js MODEL_MAP.
+  // AI_MODEL, when set, overrides the per-helper model in server/ai/config.js
+  // MODEL_MAP (useful in dev/demo). When unset, MODEL_MAP chooses the model and
+  // `model` is only the final fallback.
+  modelOverride: (process.env.AI_MODEL || '').trim(),
   model:   (process.env.AI_MODEL       || 'gpt-4.1').trim(),
   baseUrl: (process.env.AI_BASE_URL    || 'https://api.openai.com/v1').trim(),
 };
@@ -308,7 +310,7 @@ async function generateHelper(helperType, runData, { model: modelOverride, conte
   const prompt = PROMPT_BUILDERS[helperType](ctx);
 
   // Model priority: env-var override → route selection (MODEL_MAP) → fallback.
-  const resolvedModel = AI_CONFIG.model || modelOverride || 'gpt-4.1';
+  const resolvedModel = AI_CONFIG.modelOverride || modelOverride || AI_CONFIG.model;
 
   // Increase token limit for multi-supplier expedite emails
   const hasMultipleSuppliers = ctx.supplierGroups && Object.keys(ctx.supplierGroups).length > 1;
@@ -401,7 +403,7 @@ async function generateHelper(helperType, runData, { model: modelOverride, conte
 
   return {
     text:  choice.message.content.trim(),
-    model: json.model || AI_CONFIG.model,
+    model: json.model || resolvedModel,
     usage: json.usage || {},
   };
 }

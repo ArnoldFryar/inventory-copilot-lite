@@ -32,7 +32,6 @@ const {
   resolveHeaders,
   acceptedNames,
   countResolvedHeaders,
-  REQUIRED_FIELDS,
 } = require('./pfepColumnMap');
 
 const { VALID_REPLENISHMENT_METHODS, VALID_ABC_CLASSES } = require('./types');

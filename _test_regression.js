@@ -76,7 +76,7 @@ const os = require('os');
 const path = require('path');
 const ExcelJS = require('exceljs');
 const { analyzeRows }             = require('./analyzer');
-const { resolveHeaders, ALIASES } = require('./columnMap');
+const { resolveHeaders }          = require('./columnMap');
 const cfg                         = require('./config');
 const { compareRuns, STATUS_RISK } = require('./comparator');
 const {

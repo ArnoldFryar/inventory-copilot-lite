@@ -13,8 +13,6 @@ const {
   TOP_PRIORITY_MAX
 } = cfg;
 
-// Numeric weight used for sorting (lower = surfaces first)
-const SEVERITY_ORDER = { High: 0, Medium: 1, Low: 2 };
 const RULE_VERSION = 'inventory-2';
 
 function formatDays(value) {
@@ -80,7 +78,7 @@ function safePositiveNumber(raw) {
 
   // Strip leading currency symbols and trailing whitespace/percent.
   // Does not strip digits or decimal points.
-  const cleaned = unformatted.replace(/^[\$€£¥\s]+|[\s%]+$/g, '');
+  const cleaned = unformatted.replace(/^[$€£¥\s]+|[\s%]+$/g, '');
 
   const n = Number(cleaned);          // handles integers, decimals, "1e2"
   if (!cleaned || !Number.isFinite(n)) return NaN;       // rejects Infinity, -Infinity, NaN

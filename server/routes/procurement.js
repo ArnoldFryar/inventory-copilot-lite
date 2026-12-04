@@ -26,6 +26,8 @@ const cfg                  = require('../../config');
 const { ingestPOCsv }      = require('../lib/procurement/procurementIngest');
 const { analyzeRows }      = require('../lib/procurement/procurementAnalyzer');
 const requireAuth          = require('../middleware/requireAuth');
+const { optionalUser }     = require('../lib/optionalUser');
+const { retain }           = require('../lib/runSnapshots');
 const {
   saveProcurementRun,
   listProcurementRuns,
@@ -132,7 +134,7 @@ router.post('/api/procurement/upload', uploadLimiter, (req, res) => {
 
     const filePath = req.file.path;
 
-    ingestPOCsv(filePath, (result) => {
+    ingestPOCsv(filePath, async (result) => {
       // Always clean up the temp file immediately.
       fs.unlink(filePath, () => {});
 
@@ -157,10 +159,10 @@ router.post('/api/procurement/upload', uploadLimiter, (req, res) => {
 
       // Partial success — some rows had blocking errors but enough are usable.
       const status = (ok && errors.length === 0) ? 200 : 207;
-      return res.status(status).json({
+      const payload = {
         ok,
         module_key: 'procurement',
-        file_name:  req.file ? req.file.originalname : 'unknown',
+        file_name:  (req.file ? req.file.originalname : 'unknown').slice(0, 255),
         meta,
         stats,
         warnings,
@@ -171,7 +173,22 @@ router.post('/api/procurement/upload', uploadLimiter, (req, res) => {
         insights:         analysis.insights,
         actionCandidates: analysis.actionCandidates,
         summary:          analysis.summary,
-      });
+      };
+
+      // Signed-in users get a server-held snapshot so a later save persists
+      // exactly what this endpoint computed, never a browser-supplied payload.
+      try {
+        const { user, expired } = await optionalUser(req);
+        if (expired) {
+          if (!res.headersSent) res.status(401).json({ error: 'Your session has expired. Sign in again to analyze this file.' });
+          return;
+        }
+        if (user) payload.analysisId = await retain(user.id, payload);
+      } catch (snapshotErr) {
+        console.error('[procurement/upload] snapshot failed:', snapshotErr.message);
+      }
+      if (res.headersSent) return;
+      return res.status(status).json(payload);
     });
   });
 });

@@ -22,6 +22,9 @@
 
 const { getPlanForUser }      = require('../../plans');
 const { supabaseAdmin }       = require('../../supabaseClient');
+const { read: readSnapshot, forget } = require('../lib/runSnapshots');
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function logAccessDenied(route, userId) {
   console.warn('[PFEP][ACCESS_DENIED]', route, { user_id: userId, reason: 'plan_not_pro' });
@@ -30,8 +33,7 @@ function logAccessDenied(route, userId) {
 // ---------------------------------------------------------------------------
 // POST /api/pfep/runs — persist a complete PFEP import run.
 //
-// Expects req.body:
-//   { file_name, rows, alerts, summary, meta, stats, warnings, errors, source_type }
+// Expects req.body = { analysisId } from the upload endpoint's response.
 //
 // Pipeline:
 //   1. Insert analysis_runs row (module_key = 'pfep')
@@ -49,6 +51,24 @@ async function savePFEPRun(req, res) {
       return res.status(403).json({ error: 'Saved history is a Pro plan feature.' });
     }
 
+    // Persist the server-held snapshot from the upload endpoint, never a
+    // browser-supplied payload.
+    const analysisId = req.body?.analysisId;
+    if (typeof analysisId !== 'string' || !UUID_RE.test(analysisId)) {
+      return res.status(400).json({ error: 'Choose a current import to save.' });
+    }
+    const existing = await supabaseAdmin.from('analysis_runs')
+      .select('id, uploaded_at, part_count')
+      .eq('id', analysisId).eq('user_id', req.user.id).maybeSingle();
+    if (existing.data) {
+      return res.status(200).json({ id: existing.data.id, run_id: existing.data.id,
+        uploaded_at: existing.data.uploaded_at, part_count: existing.data.part_count });
+    }
+    const snapshot = await readSnapshot(req.user.id, analysisId);
+    if (!snapshot || snapshot.module_key !== 'pfep') {
+      return res.status(409).json({ error: 'This import is out of date. Upload the PFEP file again to save it.' });
+    }
+
     const {
       file_name   = 'unknown',
       rows        = [],
@@ -58,8 +78,8 @@ async function savePFEPRun(req, res) {
       stats       = {},
       warnings    = [],
       errors      = [],
-      source_type,
-    } = req.body || {};
+    } = snapshot;
+    const source_type = 'manual';
 
     if (!Array.isArray(rows) || rows.length === 0) {
       return res.status(400).json({ error: 'No PFEP part rows provided.' });
@@ -82,6 +102,7 @@ async function savePFEPRun(req, res) {
     const { data: run, error: runErr } = await supabaseAdmin
       .from('analysis_runs')
       .insert({
+        id:             analysisId,
         user_id:        userId,
         file_name:      fileName,
         part_count:     rows.length,
@@ -146,7 +167,9 @@ async function savePFEPRun(req, res) {
       }
     }
 
+    forget(userId, analysisId);
     return res.status(201).json({
+      id:          runId,
       run_id:      runId,
       uploaded_at: run.uploaded_at,
       part_count:  rows.length,

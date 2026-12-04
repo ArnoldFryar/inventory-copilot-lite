@@ -34,6 +34,7 @@
   // Guard: only run on the upload page
   if (!form || !fileInput) return;
 
+  var sessionToken = null;
   var inFlight = false;
 
   // ── Utility helpers ───────────────────────────────────────────────────────
@@ -162,7 +163,12 @@
     var formData = new FormData();
     formData.append('csvfile', file);
 
-    fetch('/api/pfep/upload', { method: 'POST', body: formData })
+    getSessionToken()
+      .then(function (token) {
+        sessionToken = token;
+        var headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+        return fetch('/api/pfep/upload', { method: 'POST', body: formData, headers: headers });
+      })
       .then(function (res) {
         var status = res.status;
         return res.json().then(function (data) {
@@ -203,75 +209,55 @@
 
   // ── Save and redirect ─────────────────────────────────────────────────────
   function trySaveAndRedirect(uploadData) {
-    var token = null;
-
-    function attemptSave() {
-      if (!token) {
-        showInlineResult(uploadData, 'Sign in to save and revisit this import from your PFEP register.');
-        return;
-      }
-
-      fetch('/api/pfep/runs', {
-        method: 'POST',
-        headers: {
-          'Content-Type':  'application/json',
-          'Authorization': 'Bearer ' + token,
-        },
-        body: JSON.stringify({
-          file_name:   uploadData.file_name,
-          rows:        uploadData.rows        || [],
-          alerts:      uploadData.alerts      || [],
-          summary:     uploadData.summary     || {},
-          meta:        uploadData.meta        || {},
-          stats:       uploadData.stats       || {},
-          warnings:    uploadData.warnings    || [],
-          errors:      uploadData.errors      || [],
-          source_type: 'manual',
-        }),
-      })
-        .then(function (saveRes) {
-          if (saveRes.status === 403) {
-            return saveRes.json().catch(function () { return {}; }).then(function () {
-              showInlineResult(uploadData, 'Upgrade to Pro to save and revisit this import from your register.');
-            });
-          }
-          if (!saveRes.ok) {
-            return saveRes.json().catch(function () { return {}; }).then(function (d) {
-              showInlineResult(uploadData, (d && d.error) ? d.error : 'Could not save this import. Results are shown below.');
-            });
-          }
-          return saveRes.json().then(function (saved) {
-            if (saved && saved.id) {
-              window.location.href = '/pfep';
-            } else {
-              showInlineResult(uploadData, null);
-            }
-          });
-        })
-        .catch(function () {
-          showInlineResult(uploadData, 'Could not save this import. Results are shown below.');
-        });
-    }
-
-    if (!window.authModule) {
-      attemptSave();
+    if (!sessionToken || !uploadData.analysisId) {
+      showInlineResult(uploadData, 'Sign in to save and revisit this import from your PFEP register.');
       return;
     }
 
-    window.authModule.init()
-      .then(function () {
-        if (!window.authModule.isConfigured()) {
-          attemptSave();
-          return;
+    // The server saves its own snapshot of this import; only the id is sent.
+    return fetch('/api/pfep/runs', {
+      method: 'POST',
+      headers: {
+        'Content-Type':  'application/json',
+        'Authorization': 'Bearer ' + sessionToken,
+      },
+      body: JSON.stringify({ analysisId: uploadData.analysisId }),
+    })
+      .then(function (saveRes) {
+        if (saveRes.status === 403) {
+          return saveRes.json().catch(function () { return {}; }).then(function () {
+            showInlineResult(uploadData, 'Upgrade to Pro to save and revisit this import from your register.');
+          });
         }
-        return window.authModule.getSession().then(function (session) {
-          if (session && session.access_token) token = session.access_token;
-          attemptSave();
+        if (!saveRes.ok) {
+          return saveRes.json().catch(function () { return {}; }).then(function (d) {
+            showInlineResult(uploadData, (d && d.error) ? d.error : 'Could not save this import. Results are shown below.');
+          });
+        }
+        return saveRes.json().then(function (saved) {
+          if (saved && (saved.id || saved.run_id)) {
+            window.location.href = '/pfep';
+          } else {
+            showInlineResult(uploadData, null);
+          }
         });
       })
       .catch(function () {
-        attemptSave();
+        showInlineResult(uploadData, 'Could not save this import. Results are shown below.');
       });
+  }
+
+  // Resolves the current access token, or null when signed out or auth is off.
+  function getSessionToken() {
+    if (!window.authModule) return Promise.resolve(null);
+    return window.authModule.init()
+      .then(function () {
+        if (!window.authModule.isConfigured()) return null;
+        return window.authModule.getSession().then(function (session) {
+          return session && session.access_token ? session.access_token : null;
+        });
+      })
+      .catch(function () { return null; });
   }
 
   // ── Inline result panel ───────────────────────────────────────────────────

@@ -112,7 +112,9 @@ async function compareRun(req, res) {
       .eq('user_id', req.user.id).eq('module_key', target.module_key).eq('source_type', target.source_type)
       .lt('uploaded_at', target.uploaded_at).order('uploaded_at', { ascending: false }).limit(50);
     if (previous.error) throw new Error('Failed reading saved baselines.');
-    const compatible = previous.data.find(run => sameBasis(target, run));
+    // Until runs carry a client, the automatic pick also requires the same file
+    // name so one company's file is never compared against another's.
+    const compatible = previous.data.find(run => run.file_name === target.file_name && sameBasis(target, run));
     if (compatible) {
       const selected = await ownedRun(req.user.id, compatible.id);
       if (selected.error) throw new Error('Failed reading baseline.');

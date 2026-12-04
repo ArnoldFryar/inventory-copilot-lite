@@ -26,6 +26,8 @@ const cfg                 = require('../../config');
 const { ingestPFEPCsv }   = require('../lib/pfep/pfepIngest');
 const { analyzeRegister } = require('../lib/pfep/pfepAnalyzer');
 const requireAuth         = require('../middleware/requireAuth');
+const { optionalUser }    = require('../lib/optionalUser');
+const { retain }          = require('../lib/runSnapshots');
 const {
   savePFEPRun,
   listPFEPParts,
@@ -158,10 +160,10 @@ router.post('/api/pfep/upload', uploadLimiter, (req, res) => {
     }
 
     const status = (ok && errors.length === 0) ? 200 : 207;
-    return res.status(status).json({
+    const payload = {
       ok,
       module_key: 'pfep',
-      file_name:  origName,
+      file_name:  String(origName || 'unknown').slice(0, 255),
       meta,
       stats,
       warnings,
@@ -169,7 +171,21 @@ router.post('/api/pfep/upload', uploadLimiter, (req, res) => {
       rows,
       alerts:  analysis.alerts,
       summary: analysis.summary,
-    });
+    };
+
+    // Signed-in users get a server-held snapshot; the save endpoint persists
+    // that snapshot instead of a browser-supplied payload.
+    try {
+      const { user, expired } = await optionalUser(req);
+      if (expired) {
+        return res.status(401).json({ error: 'Your session has expired. Sign in again to import this file.' });
+      }
+      if (user) payload.analysisId = await retain(user.id, payload);
+    } catch (snapshotErr) {
+      console.error('[pfep/upload] snapshot failed:', snapshotErr.message);
+    }
+    if (res.headersSent) return;
+    return res.status(status).json(payload);
   });
 });
 

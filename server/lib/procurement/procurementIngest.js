@@ -36,7 +36,6 @@ const {
   resolveHeaders,
   acceptedNames,
   countResolvedHeaders,
-  REQUIRED_FIELDS,
 } = require('./procurementColumnMap');
 
 // ---------------------------------------------------------------------------
@@ -218,8 +217,12 @@ function parseDate(raw) {
     return { value: null, ambiguous: false };
 
   // ── 7. ISO 8601 timestamp prefix ────────────────────────────────────────
-  const isoTs = trimmed.match(/^(\d{4}-\d{2}-\d{2})(?:T|$|\s)/);
-  if (isoTs) return { value: isoTs[1], ambiguous: false };
+  // The calendar check rejects impossible dates such as 2026-02-30.
+  const isoTs = trimmed.match(/^((\d{4})-(\d{2})-(\d{2}))(?:T|$|\s)/);
+  if (isoTs) {
+    const valid = isValidCalendarDate(Number(isoTs[2]), Number(isoTs[3]), Number(isoTs[4]));
+    return { value: valid ? isoTs[1] : null, ambiguous: false };
+  }
 
   // ── 1. ISO 8601 date (strict) ────────────────────────────────────────────
   const iso = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);

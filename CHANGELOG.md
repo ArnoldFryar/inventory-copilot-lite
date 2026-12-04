@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.0-phase0] 2026-12-04: Stabilize
+
+### Changed
+- Procurement and PFEP saves now persist a server-held snapshot of the upload analysis (`analysisId`), matching inventory. Browser-supplied lines, rows and alerts are no longer accepted. Saves are idempotent on the analysis id.
+- The procurement AI run summary is off by default. Set `PROCUREMENT_AI_SUMMARY=true` to send saved runs to the AI provider.
+- Automatic comparison baselines also require the same file name, so one company's file is never compared against another's. Phase 1 replaces this with client scoping.
+- `AI_MODEL` is now an optional override; when blank, `server/ai/config.js` `MODEL_MAP` chooses the model per helper.
+- `npm start` loads `.env` when present.
+
+### Fixed
+- Procurement dates such as `2026-02-30` were accepted from ISO timestamps; they are now rejected.
+- The PFEP import page never redirected after a successful save because the API returned `run_id` but the page checked `id`.
+
+### Added
+- `_test_modules.js`: 20 tests for procurement ingest and every scoring rule, supplier rollups and concentration, PFEP ingest and every register check.
+- Account-suite coverage for procurement and PFEP snapshot saves, forged payload rejection and duplicate saves.
+- ESLint (`npm run lint`), run in CI.
+
+### Removed
+- Unused files: `public/landing.html`, `public/landing.css`, `public/executiveSummary.js`, `public/js/dailySignal.js`, `public/js/startYourDay.js`, `client/lib/supabaseClient.js`; the unused `nodemailer` dependency and dead code flagged by lint.
+
+## [2.0.0] 2026-11-20: Inventory v2
+
+Summary of work between March and November 2026 (see git history for detail):
+- Procurement Copilot: PO ingest, five scoring rules, supplier rollups, insights and an AI run summary (March to April).
+- PFEP register import and checks (April).
+- Excel workbook imports with worksheet and header detection (July).
+- Premium dashboard refresh, AI safeguards and request policy (July).
+- Inventory v2 workbench: guided column review, calendar conversions, server-held snapshots for saves and exports, plant pilot, production safeguards (November).
+
 ## [Unreleased] — 2026-03-16
 
 ### Added — User Accounts & Saved History (Supabase)
