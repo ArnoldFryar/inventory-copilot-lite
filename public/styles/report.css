@@ -66,7 +66,10 @@ body.report-body {
 .report-cover dt { font-weight: 600; color: var(--ink); }
 .report-cover dd { margin: 0; }
 
-.report section { margin-top: 30px; break-inside: avoid-page; }
+.report section { margin-top: 30px; }
+/* Keep short blocks whole; long tables may break across pages. */
+.report-kpis, .report-chart, .report h2, .report h3 { break-inside: avoid; break-after: avoid; }
+.report td:first-child { white-space: nowrap; }
 .report h2 { margin: 0 0 10px; font-size: 18px; color: var(--ink); }
 .report h3 { margin: 16px 0 6px; font-size: 14px; }
 .report p { margin: 0 0 8px; }
@@ -99,7 +102,7 @@ body.report-body {
 
 .report-warnings { margin: 0 0 8px; padding: 8px 12px 8px 28px; border: 1px solid #f3d38b; border-radius: 6px; background: #fffbeb; color: #7a4a06; font-size: 12px; }
 
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) {
   .report { padding: 24px 18px; }
   .report-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .report-two { grid-template-columns: 1fr; }

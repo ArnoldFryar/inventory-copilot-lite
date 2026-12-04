@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.0-phase5] 2026-12-04: Hardening and handoff
+
+### Added
+- Cross-user tests on every client-scoped endpoint and on saved run ids (another user's client or run always returns 404); malformed client ids are refused.
+- Synthetic engagement dry run (`DRY_RUN_DIR=... node _test_accounts.js`): a fictional client with a 4,000-part PFEP, 1,500 open PO lines and two 5,000-row inventory files through the full loop, with step timings, a PDF report and the workbook.
+- `docs/DATA_HANDLING.md` (client-facing data note) and `docs/ROLLOUT.md` (migration and deployment order).
+
+### Changed
+- Report print layout: four headline tiles on paper, long tables break across pages instead of leaving blank pages, part numbers do not wrap.
+
 ## [2.5.0-phase4] 2026-12-04: Client deliverable
 
 ### Added

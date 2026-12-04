@@ -333,9 +333,19 @@ async function verifyClientIsolation({ request, post, pro, other, free }) {
   const listed = (await json(await request('/api/clients', pro))).body.clients.map(client => client.code);
   assert.ok(listed.includes('ACME-CORP') && listed.includes('BOLT') && listed.includes('DEFAULT'));
 
-  // Another user cannot address these clients.
+  // Another user cannot address these clients on any client-scoped endpoint.
   assert.equal((await uploadTo(acme.id, other)).status, 404);
-  assert.equal((await json(await request('/api/runs', other, { headers: as(acme.id) }))).status, 404);
+  for (const route of ['/api/runs', '/api/procurement/runs', '/api/pfep/parts', '/api/pfep/runs', '/api/parts',
+    '/api/report', '/api/report.xlsx', '/api/mapping-profiles?module=inventory']) {
+    assert.equal((await request(route, other, { headers: as(acme.id) })).status, 404, route + ' must refuse another user\'s client');
+  }
+  assert.equal((await send('POST', '/api/mapping-profiles', other, { name: 'x', mapping: { part_number: 'a' } }, acme.id)).status, 404);
+  for (const [method, route] of [['PATCH', `/api/clients/${acme.id}`], ['POST', `/api/clients/${acme.id}/close`],
+    ['POST', `/api/clients/${acme.id}/reopen`]]) {
+    assert.equal((await send(method, route, other, { name: 'Taken' }, acme.id)).status, 404, route);
+  }
+  // A malformed client id is refused, not treated as the default client.
+  assert.equal((await request('/api/runs', pro, { headers: as('not-a-uuid') })).status, 404);
 
   const acmeRun = (await uploadTo(acme.id)).body;
   assert.equal(acmeRun.client.code, 'ACME-CORP');
@@ -402,6 +412,10 @@ async function verifyClientIsolation({ request, post, pro, other, free }) {
   const poScored = await (await request('/api/procurement/upload', pro, { method: 'POST', body: poForm, headers: as(bolt.id) })).json();
   assert.equal((await post('/api/procurement/runs', pro, { analysisId: poScored.analysisId })).status, 201);
   assert.equal((await json(await request('/api/parts', free))).status, 403);
+  // Saved run ids are private to their owner.
+  assert.equal((await request(`/api/procurement/runs/${poScored.analysisId}`, other)).status, 404);
+  assert.equal((await request(`/api/runs/${partsInventory.analysisId}`, other)).status, 404);
+  assert.equal((await request(`/api/parts?inventoryRun=${partsInventory.analysisId}`, other)).status, 404);
   const view = (await json(await request('/api/parts', pro, { headers: as(bolt.id) }))).body;
   assert.equal(view.client.code, 'BOLT');
   assert.equal(view.inventoryRun.file_name, 'bolt-parts.csv');
@@ -465,6 +479,137 @@ async function verifyClientIsolation({ request, post, pro, other, free }) {
   assert.equal((await partsFor(bolt)).length, 12);
   assert.ok([...runs.values()].some(run => run.client_id === bolt.id));
   console.log('Client isolation: separate runs, comparisons, PFEP parts and profiles; close, reopen and delete-all passed.');
+}
+
+// ---------------------------------------------------------------------------
+// Synthetic engagement dry run (DRY_RUN_DIR=<folder>): a fictional client with
+// a 4,000-part PFEP, 1,500 open PO lines and two monthly inventory files of
+// 5,000 rows, run through the whole loop with timings. Writes the report as
+// PDF and the workbook into the folder. Not part of CI.
+// ---------------------------------------------------------------------------
+async function dryRun({ request, base, account }) {
+  const { writeFile } = require('node:fs/promises');
+  const out = process.env.DRY_RUN_DIR;
+  // mulberry32: a small seeded generator with no short cycles.
+  let seed = 20261204;
+  const rand = () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = list => list[Math.floor(rand() * list.length)];
+  const iso = offsetDays => new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+  const suppliers = ['Great Lakes Steel', 'Midwest Fastener', 'Huron Plastics', 'Toledo Castings', 'Erie Rubber', 'Lansing Wire'];
+  const plants = ['NF1', 'NF2'];
+  const parts = Array.from({ length: 5000 }, (_, i) => {
+    const usage = rand() < 0.08 ? 0 : Math.round(rand() ** 3 * 200) / 10;
+    const lead = pick([7, 14, 21, 30, 45, 60]);
+    const cost = Math.round((rand() ** 4 * 80 + 0.1) * 100) / 100;
+    return { part: 'NF-' + String(i + 1).padStart(6, '0'), usage, lead, cost, plant: pick(plants), supplier: pick(suppliers),
+      onHandBase: Math.round(usage * lead * (0.2 + rand() * 3) + (usage === 0 ? rand() * 300 : 0)) };
+  });
+  const csv = rows => rows.map(row => row.map(value => /[",]/.test(String(value)) ? '"' + String(value).replace(/"/g, '""') + '"' : value).join(',')).join('\n');
+  const pfepCsv = csv([['Part Number', 'Description', 'Supplier', 'Secondary Supplier', 'ABC Class', 'Replenishment Method', 'Lead Time Days',
+    'Min Qty', 'Max Qty', 'Pack Multiple', 'Unit of Measure', 'Unit Cost', 'Plant', 'Reorder Point'],
+    ...parts.slice(0, 4000).map(p => {
+      const need = Math.max(1, Math.round(p.usage * p.lead));
+      const rop = Math.round(need * (rand() < 0.15 ? 0.5 : 1.1));
+      return [p.part, 'Component ' + p.part, p.supplier, rand() < 0.5 ? pick(suppliers) : '', '', pick(['Min-Max', 'Kanban', 'MRP']),
+        rand() < 0.1 ? p.lead * 2 : p.lead, Math.round(need * 0.6), Math.round(need * 2.5) + 10, '', 'EA', p.cost, p.plant, rop];
+    })]);
+  const poCsv = csv([['PO Number', 'Line Number', 'Supplier', 'Item Code', 'Quantity Ordered', 'Quantity Received', 'Unit Price', 'Line Amount', 'Due Date', 'Need Date', 'Plant'],
+    ...Array.from({ length: 1500 }, (_, i) => {
+      const p = parts[Math.floor(rand() * 4500)];
+      const qty = Math.max(10, Math.round(p.usage * p.lead * (0.5 + rand())));
+      const due = Math.round(rand() * 80) - 20;
+      return ['PO-' + (40000 + Math.floor(i / 3)), (i % 3) + 1, p.supplier, p.part, qty, rand() < 0.1 ? Math.round(qty / 2) : 0, p.cost,
+        Math.round(qty * p.cost * 100) / 100, iso(due), iso(due - (rand() < 0.2 ? 7 : 0)), p.plant];
+    })]);
+  const inventoryCsv = factor => csv([['Part Number', 'Description', 'Plant', 'Supplier', 'On Hand', 'Avg Daily Usage', 'Lead Time', 'Std Cost', 'Last Issue Date'],
+    ...parts.map(p => [p.part, 'Component ' + p.part, p.plant, p.supplier, Math.round(p.onHandBase * factor), p.usage, p.lead,
+      rand() < 0.85 ? p.cost : '', p.usage === 0 ? iso(-Math.round(200 + rand() * 900)) : iso(-Math.round(rand() * 20))])]);
+
+  const timings = [];
+  const time = async (label, fn) => {
+    const started = performance.now();
+    const value = await fn();
+    timings.push([label, Math.round(performance.now() - started) + ' ms']);
+    return value;
+  };
+  const headers = clientId => ({ 'X-Client-Id': clientId });
+  const jsonPost = (route, body, clientId) => request(route, account, { method: 'POST',
+    headers: { ...(clientId ? headers(clientId) : {}), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const upload = (route, text, name, clientId) => {
+    const form = new FormData();
+    form.append('csvfile', new Blob([text], { type: 'text/csv' }), name);
+    return request(route, account, { method: 'POST', body: form, headers: headers(clientId) });
+  };
+
+  const client = await time('Create client', async () => (await jsonPost('/api/clients', { name: 'Northfield Stamping', code: 'NFS' })).json());
+  await request('/api/clients/' + client.id, account, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ branding: { accent: '#1F4E79', preparedFor: 'Plant Manager, Northfield Stamping (synthetic data)' } }) });
+  await time('Import PFEP (4,000 parts) and save', async () => {
+    const scored = await (await upload('/api/pfep/upload', pfepCsv, 'northfield-pfep.csv', client.id)).json();
+    assert.equal((await jsonPost('/api/pfep/runs', { analysisId: scored.analysisId })).status, 201);
+  });
+  await time('Upload open POs (1,500 lines) and save', async () => {
+    const scored = await (await upload('/api/procurement/upload', poCsv, 'northfield-open-po.csv', client.id)).json();
+    assert.ok(scored.analysisId, JSON.stringify(scored).slice(0, 300));
+    assert.equal((await jsonPost('/api/procurement/runs', { analysisId: scored.analysisId })).status, 201);
+  });
+  for (const [label, factor, name] of [['November', 1.25, 'northfield-inventory-2026-11.csv'], ['December', 1, 'northfield-inventory-2026-12.csv']]) {
+    await time(`Upload and save ${label} inventory (5,000 rows)`, async () => {
+      const analyzed = await (await upload('/upload', inventoryCsv(factor), name, client.id)).json();
+      assert.ok(analyzed.analysisId, JSON.stringify(analyzed).slice(0, 300));
+      assert.equal((await jsonPost('/api/runs', { analysisId: analyzed.analysisId })).status, 201);
+    });
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  const view = await time('Build part view', async () => (await request('/api/parts', account, { headers: headers(client.id) })).json());
+  const report = await time('Build report data', async () => (await request('/api/report', account, { headers: headers(client.id) })).json());
+  await time('Build report workbook', async () => {
+    const reply = await request('/api/report.xlsx', account, { headers: headers(client.id) });
+    await writeFile(path.join(out, 'Northfield report (synthetic).xlsx'), Buffer.from(await reply.arrayBuffer()));
+  });
+  assert.ok(report.comparison && report.comparison.value_change, 'December compares with November in dollars');
+
+  const { chromium } = require('playwright');
+  const browser = await chromium.launch(process.env.TEST_CHROMIUM_PATH ? { executablePath: process.env.TEST_CHROMIUM_PATH, args: ['--no-sandbox'] } : {});
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const faults = [];
+    page.on('pageerror', error => faults.push(error.message));
+    await page.goto(base);
+    await page.locator('#signInBtn').click();
+    await page.locator('#authEmail').fill(account.email);
+    await page.locator('#authPassword').fill('synthetic-password');
+    await page.locator('#authSubmitBtn').click();
+    await page.locator('#planBadge').filter({ hasText: /pro/i }).waitFor();
+    await page.evaluate(id => localStorage.setItem('opscopilot.activeClient', id), client.id);
+    await time('Render report page', async () => {
+      await page.goto(base + '/report');
+      await page.getByRole('heading', { name: 'Methodology and assumptions' }).waitFor();
+    });
+    await page.emulateMedia({ media: 'print' });
+    await page.pdf({ path: path.join(out, 'Northfield report (synthetic).pdf'), format: 'Letter', printBackground: true,
+      margin: { top: '14mm', bottom: '16mm', left: '14mm', right: '14mm' } });
+    await page.emulateMedia({ media: 'screen' });
+    await page.goto(base + '/parts');
+    await page.getByRole('heading', { name: 'Part view: Northfield Stamping' }).waitFor();
+    await page.screenshot({ path: path.join(out, 'part-view.png'), fullPage: false });
+    assert.deepEqual(faults, []);
+  } finally {
+    await browser.close();
+  }
+  console.log('Dry run timings:');
+  for (const [label, ms] of timings) console.log('  ' + label.padEnd(44) + ms);
+  console.log('Dry run figures:', JSON.stringify({
+    inventory_value: report.headline.total_value, opportunity: report.headline.opportunity_value,
+    shortages: report.headline.urgent + report.headline.below_lead_time, after_open_pos: report.headline.shortage_net,
+    covered_by_po: view.summary.covered_by_po, below_min: view.summary.below_min, above_max: view.summary.above_max,
+    drift: view.summary.drift, pfep_match: view.matching.pfep_match_rate, opportunity_change: report.comparison.value_change.change.opportunity_value,
+  }));
 }
 
 async function run() {
@@ -639,6 +784,7 @@ async function run() {
     assert.equal((await (await request('/api/plan', free)).json()).plan, 'free');
     console.log('Checkout, portal, price, billing retry, duplicate event and delayed update passed.');
     if (process.env.TEST_ACCOUNT_BROWSER === '1') await verifyAccountInBrowser(base, mockUrl, pro, file);
+    if (process.env.DRY_RUN_DIR) await dryRun({ request, base, account: pro });
   } finally {
     await Promise.all([new Promise(resolve => server.close(resolve)), new Promise(resolve => mock.close(resolve))]);
   }

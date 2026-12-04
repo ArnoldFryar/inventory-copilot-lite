@@ -75,6 +75,10 @@ The browser sends the active client in an `X-Client-Id` header; the server check
 
 `/report` builds the deliverable for the active client from its latest saved inventory run (or `?run=<id>`), the part view and the change since the previous comparable run. Use the browser's Print or Save as PDF; branding (accent colour, prepared for) comes from the client settings. **Download workbook** gives the same content as an Excel file. Every figure comes from the saved run, and the findings are written from fixed templates, not AI.
 
+## Rollout and data handling
+
+See `docs/ROLLOUT.md` for the order to apply migrations and deploy, and `docs/DATA_HANDLING.md` for the note to share with clients before they send data.
+
 ## Database migrations
 
 `supabase_migration.sql` is the baseline schema. Later changes live in `supabase/migrations/` as numbered files. Apply them in order, in a staging project first:
