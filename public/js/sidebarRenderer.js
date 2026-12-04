@@ -23,9 +23,9 @@
       key: 'inventory', name: 'Inventory', shortName: 'Inventory Suite',
       icon: 'summary', path: '/',
       subPages: [
-        { key: 'triage',  name: 'Triage',      path: '/',                icon: 'summary' },
+        { key: 'triage',  name: 'Review',      path: '/',                icon: 'summary' },
         { key: 'history', name: 'History',      path: '#historySection',  icon: 'history' },
-        { key: 'ai',      name: 'AI Helpers',   path: '#aiHelpersSection', icon: 'ai', badge: 'Pro' }
+        { key: 'ai',      name: 'AI drafts',    path: '#aiHelpersSection', icon: 'ai' }
       ]
     },
     {
@@ -33,7 +33,7 @@
       icon: 'package', path: '/procurement', badge: 'New',
       subPages: [
         { key: 'overview', name: 'Overview',   path: '/procurement',        icon: 'dashboard' },
-        { key: 'upload',   name: 'Upload POs', path: '/procurement/upload', icon: 'upload' }
+        { key: 'upload',   name: 'Upload open POs', path: '/procurement/upload', icon: 'upload' }
       ]
     },
     {
@@ -41,7 +41,7 @@
       icon: 'list', path: '/pfep', badge: 'New',
       subPages: [
         { key: 'register', name: 'Register',    path: '/pfep',        icon: 'summary' },
-        { key: 'upload',   name: 'Import PFEP', path: '/pfep/upload', icon: 'upload' }
+        { key: 'upload',   name: 'Import register', path: '/pfep/upload', icon: 'upload' }
       ]
     }
   ];
@@ -75,80 +75,51 @@
   }
 
   // ── Build ───────────────────────────────────────────────────────────────
+  // Groups: the work (data modules), the analysis built from it, and account.
   var current = getCurrentModule();
+  var onModulePage = ['/parts', '/report', '/clients', '/billing.html'].indexOf(pathname) === -1;
   var h = '';
 
+  function link(href, label, iconName, active, extra) {
+    var out = '<a href="' + esc(href) + '" class="sidebar-nav-item' + (extra || '') + (active ? ' is-active' : '') + '"';
+    if (active) out += ' aria-current="page"';
+    return out + '>' + (iconName ? icon(iconName) : '') + '<span>' + esc(label) + '</span></a>';
+  }
+
   // Brand
-  h += '<div class="sidebar-brand">';
-  h += '<div class="sidebar-logo">';
+  h += '<div class="sidebar-brand"><div class="sidebar-logo">';
   h += '<div class="sidebar-logo-mark" aria-hidden="true">';
   h += '<img src="/assets/logo/opscopilot-mark-white.svg" width="18" height="18" alt="" draggable="false">';
-  h += '</div>';
-  h += '<div class="sidebar-logo-copy">';
-  h += '<span class="sidebar-logo-name">OpsCopilot</span>';
-  h += '<span class="sidebar-logo-module">' + esc(current.shortName) + '</span>';
-  h += '</div></div></div>';
+  h += '</div><div class="sidebar-logo-copy"><span class="sidebar-logo-name">OpsCopilot</span></div></div></div>';
 
-  // Active client switcher, filled by clientContext.js for signed-in users.
+  // Active client tag, filled by clientContext.js for signed-in users.
   h += '<div id="sidebarClient" class="sidebar-client" hidden></div>';
 
-  // Nav
   h += '<div class="sidebar-nav">';
-  h += '<div class="sidebar-section-label">Modules</div>';
-
+  h += '<div class="sidebar-section-label">Data</div>';
   for (var i = 0; i < MODULES.length; i++) {
     var m = MODULES[i];
-    var active = m.key === current.key && (pathname !== '/' || !location.hash);
-    h += '<a href="' + esc(m.path) + '" class="sidebar-nav-item' + (active ? ' is-active' : '') + '"';
-    if (active) h += ' aria-current="page"';
-    h += '>';
-    h += icon(m.icon);
-    h += '<span>' + esc(m.shortName.split(' ')[0]) + '</span>';
-    if (m.badge) h += '<span class="sidebar-nav-badge">' + esc(m.badge) + '</span>';
-    h += '</a>';
-  }
-
-  h += '<div class="sidebar-divider"></div>';
-
-  // Sub-pages for current module
-  if (current.subPages) {
-    h += '<div class="sidebar-section-label">' + esc(current.shortName.split(' ')[0]) + '</div>';
-    for (var j = 0; j < current.subPages.length; j++) {
-      var sp = current.subPages[j];
-      if (current.key === 'inventory' && sp.path === '/') continue;
-      var spActive = isSubPageActive(sp);
-      h += '<a href="' + esc(sp.path) + '" class="sidebar-nav-item sidebar-nav-sub' + (spActive ? ' is-active' : '') + '"';
-      h += ' data-nav="' + esc(current.key + '-' + sp.key) + '">';
-      h += icon(sp.icon);
-      h += '<span>' + esc(sp.name) + '</span>';
-      if (sp.badge) h += '<span class="sidebar-nav-badge">' + esc(sp.badge) + '</span>';
-      h += '</a>';
+    var active = onModulePage && m.key === current.key;
+    h += link(m.path, m.shortName.split(' ')[0], m.icon, active && (pathname !== '/' || !location.hash));
+    if (active && m.subPages) {
+      for (var j = 0; j < m.subPages.length; j++) {
+        var sp = m.subPages[j];
+        if (sp.path === m.path) continue;
+        h += '<a href="' + esc(sp.path) + '" class="sidebar-nav-item sidebar-nav-sub' + (isSubPageActive(sp) ? ' is-active' : '') + '"' +
+          ' data-nav="' + esc(m.key + '-' + sp.key) + '"><span>' + esc(sp.name) + '</span></a>';
+      }
     }
-    h += '<div class="sidebar-divider"></div>';
   }
 
-  // Static links
-  h += '<a href="/parts" class="sidebar-nav-item' + (pathname === '/parts' ? ' is-active' : '') + '">';
-  h += icon('dashboard');
-  h += '<span>Part view</span></a>';
+  h += '<div class="sidebar-section-label">Analysis</div>';
+  h += link('/parts', 'Part view', 'dashboard', pathname === '/parts');
+  h += link('/report', 'Client report', 'summary', pathname === '/report');
 
-  h += '<a href="/report" class="sidebar-nav-item">';
-  h += icon('summary');
-  h += '<span>Client report</span></a>';
-
-  h += '<a href="/clients" class="sidebar-nav-item' + (pathname === '/clients' ? ' is-active' : '') + '">';
-  h += icon('list');
-  h += '<span>Clients</span></a>';
-
-  h += '<a href="/billing.html" class="sidebar-nav-item">';
-  h += icon('billing');
-  h += '<span>Billing &amp; Plan</span></a>';
-
-  h += '<button type="button" class="sidebar-nav-item" data-support-trigger aria-label="Contact Support">';
-  h += icon('info');
-  h += '<span>Support</span></button>';
-
-  h += '</div>'; // .sidebar-nav
+  h += '<div class="sidebar-section-label">Account</div>';
+  h += link('/clients', 'Clients', 'list', pathname === '/clients');
+  h += link('/billing.html', 'Plan and billing', 'billing', pathname === '/billing.html');
+  h += '<button type="button" class="sidebar-nav-item" data-support-trigger aria-label="Contact support">' + icon('info') + '<span>Support</span></button>';
+  h += '</div>';
 
   // Footer
   h += '<div class="sidebar-foot">';

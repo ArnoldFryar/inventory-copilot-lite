@@ -83,7 +83,7 @@
       submitBtn.disabled = true;
     } else {
       submitBtn.classList.remove('is-loading');
-      submitLabel.textContent = 'Import PFEP';
+      submitLabel.textContent = 'Import register';
       submitBtn.disabled = !fileInput.files[0];
       if (fileInput.files[0]) submitBtn.classList.add('is-ready');
     }
@@ -103,7 +103,7 @@
       submitBtn.disabled = false;
       submitBtn.classList.add('is-ready');
     } else {
-      if (fileLabelText) fileLabelText.textContent = 'Choose a PFEP CSV file\u2026';
+      if (fileLabelText) fileLabelText.textContent = 'Choose a PFEP file';
       submitBtn.disabled = true;
       submitBtn.classList.remove('is-ready');
     }
@@ -313,7 +313,7 @@
   }
 
   App.pfep.uploadController = { resetUploadState: function () {
-    if (fileLabelText) fileLabelText.textContent = 'Choose a PFEP CSV file\u2026';
+    if (fileLabelText) fileLabelText.textContent = 'Choose a PFEP file';
     if (submitBtn) { submitBtn.disabled = true; submitBtn.classList.remove('is-ready', 'is-loading'); }
     hide(errorBanner);
     hide(warningBanner);

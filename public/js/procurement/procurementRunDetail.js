@@ -143,7 +143,7 @@
     if (supplierCountEl) supplierCountEl.textContent = formatNumber(summary.supplier_count) + ' suppliers';
 
     // Page <title>
-    document.title = 'OpsCopilot · ' + escHtml(run.file_name || 'Run Detail');
+    document.title = (run.file_name || 'PO report') + ' | OpsCopilot';
     if (pageTitleEl) pageTitleEl.textContent = run.file_name || 'Run Detail';
 
     // Derive overall run severity from summary flags
@@ -153,7 +153,7 @@
 
     if (sevBadgeEl) {
       sevBadgeEl.className = 'pco-severity-badge ' + severityClass(overallSev);
-      sevBadgeEl.textContent = severityLabel(overallSev) + ' Risk';
+      sevBadgeEl.textContent = severityLabel(overallSev) + ' risk';
     }
 
     // Ingest warnings
@@ -233,6 +233,21 @@
     });
 
     container.innerHTML = html;
+
+    // Long lists open with the four most severe findings; the rest on request.
+    var items = container.querySelectorAll('.pco-insight-item');
+    if (items.length > 4) {
+      for (var i = 4; i < items.length; i++) items[i].hidden = true;
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn insights-more';
+      more.textContent = 'Show all ' + items.length + ' findings';
+      more.addEventListener('click', function () {
+        for (var j = 4; j < items.length; j++) items[j].hidden = false;
+        more.remove();
+      });
+      container.appendChild(more);
+    }
   }
 
   function renderActionQueue(actionItems) {
@@ -265,13 +280,23 @@
         '<div class="pco-action-item">' +
           '<span class="pco-action-title">' + escHtml(action.title || 'Untitled action') + '</span>' +
           '<span class="pco-action-status ' + escHtml(statusClass(status)) + '">' +
-            escHtml(status.replace(/_/g, ' ')) +
+            escHtml(capitalize(status.replace(/_/g, ' '))) +
           '</span>' +
         '</div>';
     });
     html += '</div>';
     container.innerHTML = html;
   }
+
+  function capitalize(text) { return text ? text.charAt(0).toUpperCase() + text.slice(1) : text; }
+
+  var RULE_LABELS = {
+    past_due: 'Past due',
+    promise_after_need: 'Promised after need date',
+    due_soon: 'Due soon',
+    no_promise_date: 'No promise date',
+    large_dollar_exposure: 'Large dollar line',
+  };
 
   function renderSupplierRollups(rollups, currency) {
     var tbody   = document.getElementById('supplierRollupBody');
@@ -364,7 +389,7 @@
         var ruleChips = rules.length > 0
           ? '<div class="pco-rule-chips">' +
               rules.map(function (r) {
-                return '<span class="pco-rule-chip">' + escHtml(r) + '</span>';
+                return '<span class="pco-rule-chip">' + escHtml(RULE_LABELS[r] || String(r).replace(/_/g, ' ')) + '</span>';
               }).join('') +
             '</div>'
           : '<span class="pco-td-muted">—</span>';
@@ -387,7 +412,7 @@
           '<td class="pco-td-num" ' + daysClass + '>' + escHtml(daysVar) + '</td>' +
           '<td>' +
             '<span class="pco-delivery-badge ' + deliveryBadgeClass(row.delivery_status) + '">' +
-              escHtml(row.delivery_status || 'Unknown') +
+              escHtml(capitalize(String(row.delivery_status || 'unknown').replace(/_/g, ' '))) +
             '</span>' +
           '</td>' +
           '<td>' +

@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpsCopilot · Import PFEP Register</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <title>Import a PFEP register | OpsCopilot</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/styles/procurement.css" />
+  <link rel="stylesheet" href="/styles/inventory-workbench.css" />
+  <link rel="stylesheet" href="/styles/system.css" />
 </head>
-<body>
+<body class="app inventory-workbench">
 
   <div class="app-layout">
 
@@ -29,9 +29,8 @@
           <div class="app-header-text">
             <a href="/pfep" class="pco-breadcrumb-link">PFEP Register</a>
             <span class="pco-breadcrumb-sep" aria-hidden="true">/</span>
-            <h1>Import PFEP</h1>
+            <h1>Import register</h1>
           </div>
-          <span class="header-method-pill">Early Access</span>
           <div class="header-right-group">
             <span id="planBadge" class="plan-badge hidden"></span>
             <div id="accountMenu" class="account-menu hidden">
@@ -50,85 +49,36 @@
         </div>
       </header>
 
-      <main class="app-main">
+      <main id="mainContent" class="app-main">
 
-        <section class="upload-section card">
-
-          <!-- ── Hero ──────────────────────────────────────────────── -->
-          <div class="hero-headline">
-            <span class="hero-eyebrow">PFEP Register</span>
-            <h2 class="hero-title">Import your Plan For Every&nbsp;Part</h2>
-            <p class="hero-subtext">Upload a PFEP CSV export. Replenishment parameters, lead times, and data-quality alerts surface in&nbsp;seconds.</p>
-            <div class="trust-strip">
-              <span class="trust-item">
-                <span class="trust-icon" aria-hidden="true"><span data-icon="check" data-icon-size="11"></span></span>
-                Column auto-detection
-              </span>
-              <span class="trust-item">
-                <span class="trust-icon" aria-hidden="true"><span data-icon="check" data-icon-size="11"></span></span>
-                Idempotent re-import
-              </span>
-              <span class="trust-item">
-                <span class="trust-icon" aria-hidden="true"><span data-icon="check" data-icon-size="11"></span></span>
-                5&thinsp;MB &middot; CSV only
-              </span>
-            </div>
+        <section class="page-head">
+          <div>
+            <h2>Import a PFEP register</h2>
+            <p>One CSV export of your Plan For Every Part. Only part number is required; supplier, lead time, min, max and pack quantities enable the data-quality checks. Re-importing updates parts in place.</p>
           </div>
+        </section>
 
-          <!-- ── Upload engine ──────────────────────────────────────── -->
-          <div class="upload-engine-wrapper">
-
-            <div class="upload-engine-header">
-              <span class="upload-step-badge">Step 1</span>
-              <h2>Select your PFEP export file</h2>
-            </div>
-
-            <p class="context-block">
-              Columns are auto-detected from common PFEP templates (Excel, SAP MM, Oracle Inventory, NetSuite, Epicor).
-              Only <strong>Part Number</strong> is required. All other columns enrich data quality scoring and cross-referencing.
-            </p>
-
-            <form id="pfepUploadForm" enctype="multipart/form-data">
-
-              <!-- Dropzone -->
-              <label class="file-label" for="pfepfile" id="pfepDropZone" aria-label="Upload PFEP CSV — click or drag and drop">
-                <div class="file-label-ring" aria-hidden="true">
-                  <span data-icon="upload" data-icon-size="28" data-icon-class="file-label-icon" aria-hidden="true"></span>
-                </div>
-                <span id="pfepFileLabel" class="file-label-text">Choose a PFEP CSV file&hellip;</span>
-                <span class="file-label-hint">or drag and drop &middot; .csv up to 5&thinsp;MB</span>
-                <!-- name="csvfile" matches backend upload.single('csvfile') -->
-                <input type="file" id="pfepfile" name="csvfile" accept=".csv" />
-              </label>
-
-              <!-- Import CTA -->
-              <button type="submit" id="pfepSubmitBtn" class="analyze-cta" disabled>
-                <span data-icon="play" data-icon-size="16" data-icon-class="analyze-cta-icon" aria-hidden="true"></span>
-                <span id="pfepSubmitLabel">Import PFEP</span>
+        <section class="panel intake upload-section">
+          <form id="pfepUploadForm" class="intake-form" enctype="multipart/form-data">
+            <label class="intake-drop file-label" for="pfepfile" id="pfepDropZone">
+              <span id="pfepFileLabel" class="intake-drop-title file-label-text">Choose a PFEP file</span>
+              <span class="intake-drop-hint file-label-hint">Drop the file here or choose it. CSV, up to 5 MB.</span>
+              <input type="file" id="pfepfile" name="csvfile" accept=".csv" class="intake-file" />
+            </label>
+            <div class="intake-actions">
+              <button type="submit" id="pfepSubmitBtn" class="btn-primary analyze-cta" disabled>
+                <span id="pfepSubmitLabel">Import register</span>
               </button>
-
-            </form>
-
-            <!-- Utility row -->
-            <div class="demo-hint" style="margin-top: var(--space-4);">
-              <span class="demo-hint-label">No file ready?</span>
-              <a href="/sample-pfep.csv" id="pfepSampleDownload" class="link-btn" download="sample_pfep.csv">Download sample PFEP template</a>
+              <a href="/sample-pfep.csv" id="pfepSampleDownload" class="btn-quiet" download="sample_pfep.csv">Download a sample file</a>
             </div>
+          </form>
+          <p class="intake-note">Files are read on the server, then deleted as soon as the analysis finishes.</p>
 
-            <div class="upload-proof-line" aria-hidden="true">
-              <span data-icon="shield" data-icon-size="13" data-icon-class="upload-proof-icon"></span>
-              Files are processed server-side and not retained after analysis.
-            </div>
+          <div id="pfepErrorBanner"   class="error-banner hidden" role="alert" aria-live="assertive"></div>
+          <div id="pfepWarningBanner" class="warning-banner hidden" role="status" aria-live="polite"></div>
+          <div id="pfepSuccessPanel"  class="pco-upload-result-panel hidden" role="status" aria-live="polite"></div>
 
-            <!-- Validation / feedback area -->
-            <div id="pfepErrorBanner"   class="error-banner   hidden" role="alert"  aria-live="assertive"></div>
-            <div id="pfepWarningBanner" class="warning-banner hidden" role="status" aria-live="polite"></div>
-            <div id="pfepSuccessPanel"  class="pco-upload-result-panel hidden" role="status" aria-live="polite"></div>
-
-          </div><!-- /.upload-engine-wrapper -->
-
-          <!-- ── Column guide ──────────────────────────────────────── -->
-          <details class="file-requirements">
+          <details class="intake-help file-requirements">
             <summary>Required and optional columns</summary>
             <div class="file-req-body">
 
@@ -143,7 +93,7 @@
                     </li>
                   </ul>
 
-                  <p style="margin-top: var(--space-3);"><strong>Recommended columns</strong> &mdash; enable data quality alerts:</p>
+                  <p><strong>Recommended columns</strong> &mdash; enable data quality alerts:</p>
                   <ul>
                     <li>
                       <strong>Supplier</strong>
@@ -197,10 +147,8 @@
               </p>
 
             </div>
-          </details><!-- /.file-requirements -->
-
-          <!-- ── FAQ ──────────────────────────────────────────────── -->
-          <details class="faq-block">
+          </details>
+          <details class="intake-help faq-block">
             <summary>Common import errors and fixes</summary>
             <div class="file-req-body">
 
@@ -220,15 +168,10 @@
               <p class="faq-a">No &mdash; re-importing the same Part Number updates the existing record. The register uses upsert semantics, so re-imports are safe and idempotent.</p>
 
             </div>
-          </details><!-- /.faq-block -->
-
+          </details>
         </section>
 
       </main>
-
-      <footer class="app-footer">
-        &copy; 2026 OpsCopilot &middot; PFEP Register
-      </footer>
 
     </div><!-- /.app-body -->
   </div><!-- /.app-layout -->

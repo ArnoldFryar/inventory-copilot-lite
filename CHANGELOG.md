@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.7.0] 2026-12-04: One interface system
+
+### Changed
+- Every app screen (inventory, procurement, PO upload and report, PFEP and import, clients, part view, plan and billing, client report) now shares one light system in `public/styles/system.css`: Barlow and Barlow Semi Condensed served locally, a 240 px rail with the active client shown as a job tag, sticky page header, and white panels on a concrete ground.
+- Headline figures sit in board strips. Red, amber, green and blue are used only for status; teal only for actions and the current page.
+- Sentence case throughout: no uppercase labels, title-case headings or "New" badges. Meta lines use labelled items instead of middle-dot strings.
+- Procurement, PO report, PFEP, upload and billing pages rebuilt on the shared layout with the same element ids, so scripts are unchanged in behaviour.
+- PO report: findings collapse to four with "Show all"; rule flags, delivery and follow-up statuses read in plain words; supplier table gets the wider column.
+- PFEP register: paged at 100 rows, methods shown as Min-max, Kanban, MRP; imports list states alerts instead of an unexplained colour dot.
+- Client report uses the app type and palette; tables scroll on phones instead of widening the page.
+- Billing page moved into the app shell with a status pill and plan comparison.
+
+### Fixed
+- Procurement "Due soon" count was always 0 and labelled 7 days; it now counts due-soon lines and shows the window used (14 days by default).
+- PFEP alert counts read fields the summary never had; they now come from the register.
+- PFEP empty state offered "Import" when an import already existed.
+- PFEP import read "Min-Max", "two bin" and "reorder point" as Other.
+- PO report page could overflow horizontally on phones.
+
+### Testing
+- `UI_TOUR_DIR=... TEST_ACCOUNT_BROWSER=1 node _test_accounts.js` screenshots 11 screens at 1440 and 390 px and logs any horizontal overflow.
+
 ## [2.6.0-phase5] 2026-12-04: Hardening and handoff
 
 ### Added

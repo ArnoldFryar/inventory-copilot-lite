@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpsCopilot · Upload PO Export</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <title>Upload open POs | OpsCopilot</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/styles/procurement.css" />
+  <link rel="stylesheet" href="/styles/inventory-workbench.css" />
+  <link rel="stylesheet" href="/styles/system.css" />
 </head>
-<body>
+<body class="app inventory-workbench">
 
   <div class="app-layout">
 
@@ -29,9 +29,8 @@
           <div class="app-header-text">
             <a href="/procurement" class="pco-breadcrumb-link">Procurement</a>
             <span class="pco-breadcrumb-sep" aria-hidden="true">/</span>
-            <h1>Upload PO Export</h1>
+            <h1>Upload open POs</h1>
           </div>
-          <span class="header-method-pill">Early Access</span>
           <div class="header-right-group">
             <span id="planBadge" class="plan-badge hidden"></span>
             <div id="accountMenu" class="account-menu hidden">
@@ -50,86 +49,36 @@
         </div>
       </header>
 
-      <main class="app-main">
+      <main id="mainContent" class="app-main">
 
-        <section class="upload-section card">
-
-          <!-- ── Hero ──────────────────────────────────────────────── -->
-          <div class="hero-headline">
-            <span class="hero-eyebrow">Procurement Copilot</span>
-            <h2 class="hero-title">Analyse your open purchase&nbsp;orders</h2>
-            <p class="hero-subtext">Upload your PO export. Delivery risks, spend exposure, and supplier flags surface in&nbsp;seconds.</p>
-            <div class="trust-strip">
-              <span class="trust-item">
-                <span class="trust-icon" aria-hidden="true"><span data-icon="check" data-icon-size="11"></span></span>
-                Column auto-detection
-              </span>
-              <span class="trust-item">
-                <span class="trust-icon" aria-hidden="true"><span data-icon="check" data-icon-size="11"></span></span>
-                Risk scored per line
-              </span>
-              <span class="trust-item">
-                <span class="trust-icon" aria-hidden="true"><span data-icon="check" data-icon-size="11"></span></span>
-                5&thinsp;MB &middot; CSV only
-              </span>
-            </div>
+        <section class="page-head">
+          <div>
+            <h2>Upload open POs</h2>
+            <p>One CSV export of open purchase order lines from your ERP. Columns are matched automatically; PO number, supplier and line amount are required, and a due date unlocks past-due and due-soon checks.</p>
           </div>
+        </section>
 
-          <!-- ── Upload engine ──────────────────────────────────────── -->
-          <div class="upload-engine-wrapper">
-
-            <div class="upload-engine-header">
-              <span class="upload-step-badge">Step 1</span>
-              <h2>Select your PO export file</h2>
-            </div>
-
-            <p class="context-block">
-              Columns are auto-detected from common ERP export formats (SAP, Oracle, Coupa, Ariba, NetSuite).
-              <strong>PO Number</strong>, <strong>Supplier</strong>, and <strong>Line Amount</strong> are required.
-              Adding a <strong>delivery date</strong> column enables overdue and at-risk signals.
-            </p>
-
-            <form id="poUploadForm" enctype="multipart/form-data">
-
-              <!-- Dropzone -->
-              <label class="file-label" for="pofile" id="poDropZone" aria-label="Upload PO CSV — click or drag and drop">
-                <div class="file-label-ring" aria-hidden="true">
-                  <span data-icon="upload" data-icon-size="28" data-icon-class="file-label-icon" aria-hidden="true"></span>
-                </div>
-                <span id="poFileLabel" class="file-label-text">Choose a PO CSV file&hellip;</span>
-                <span class="file-label-hint">or drag and drop &middot; .csv up to 5&thinsp;MB</span>
-                <!-- name="csvfile" matches the backend upload.single('csvfile') -->
-                <input type="file" id="pofile" name="csvfile" accept=".csv" />
-              </label>
-
-              <!-- Analyse CTA -->
-              <button type="submit" id="poSubmitBtn" class="analyze-cta" disabled>
-                <span data-icon="play" data-icon-size="16" data-icon-class="analyze-cta-icon" aria-hidden="true"></span>
-                <span id="poSubmitLabel">Analyse POs</span>
+        <section class="panel intake upload-section">
+          <form id="poUploadForm" class="intake-form" enctype="multipart/form-data">
+            <label class="intake-drop file-label" for="pofile" id="poDropZone">
+              <span id="poFileLabel" class="intake-drop-title file-label-text">Choose an open PO file</span>
+              <span class="intake-drop-hint file-label-hint">Drop the file here or choose it. CSV, up to 5 MB.</span>
+              <input type="file" id="pofile" name="csvfile" accept=".csv" class="intake-file" />
+            </label>
+            <div class="intake-actions">
+              <button type="submit" id="poSubmitBtn" class="btn-primary analyze-cta" disabled>
+                <span id="poSubmitLabel">Analyze open POs</span>
               </button>
-
-            </form>
-
-            <!-- Utility row -->
-            <div class="demo-hint" style="margin-top: var(--space-4);">
-              <span class="demo-hint-label">No file ready?</span>
-              <a href="/sample-po.csv" id="poSampleDownload" class="link-btn" download="sample_po.csv">Download sample CSV template</a>
+              <a href="/sample-po.csv" id="poSampleDownload" class="btn-quiet" download="sample_po.csv">Download a sample file</a>
             </div>
+          </form>
+          <p class="intake-note">Files are read on the server, then deleted as soon as the analysis finishes.</p>
 
-            <div class="upload-proof-line" aria-hidden="true">
-              <span data-icon="shield" data-icon-size="13" data-icon-class="upload-proof-icon"></span>
-              Files are processed server-side and not retained after analysis.
-            </div>
+          <div id="poErrorBanner"   class="error-banner hidden" role="alert" aria-live="assertive"></div>
+          <div id="poWarningBanner" class="warning-banner hidden" role="status" aria-live="polite"></div>
+          <div id="poSuccessPanel"  class="pco-upload-result-panel hidden" role="status" aria-live="polite"></div>
 
-            <!-- Validation / feedback area -->
-            <div id="poErrorBanner"   class="error-banner   hidden" role="alert"  aria-live="assertive"></div>
-            <div id="poWarningBanner" class="warning-banner hidden" role="status" aria-live="polite"></div>
-            <div id="poSuccessPanel"  class="pco-upload-result-panel hidden" role="status" aria-live="polite"></div>
-
-          </div><!-- /.upload-engine-wrapper -->
-
-          <!-- ── Column guide ──────────────────────────────────────── -->
-          <details class="file-requirements">
+          <details class="intake-help file-requirements">
             <summary>Required and optional columns</summary>
             <div class="file-req-body">
 
@@ -152,7 +101,7 @@
                     </li>
                   </ul>
 
-                  <p style="margin-top: var(--space-3);"><strong>Delivery Date</strong> &mdash; at least one is recommended:</p>
+                  <p><strong>Delivery Date</strong> &mdash; at least one is recommended:</p>
                   <ul>
                     <li>
                       <strong>Due / Confirmed Date</strong>
@@ -190,10 +139,8 @@
               </p>
 
             </div>
-          </details><!-- /.file-requirements -->
-
-          <!-- ── FAQ ──────────────────────────────────────────────── -->
-          <details class="faq-block">
+          </details>
+          <details class="intake-help faq-block">
             <summary>Common upload errors and fixes</summary>
             <div class="file-req-body">
 
@@ -213,15 +160,10 @@
               <p class="faq-a">File parsed but no rows found below the header. Confirm the export is not an empty or summary-only report.</p>
 
             </div>
-          </details><!-- /.faq-block -->
-
+          </details>
         </section>
 
       </main>
-
-      <footer class="app-footer">
-        &copy; 2026 OpsCopilot &middot; Procurement Copilot
-      </footer>
 
     </div><!-- /.app-body -->
   </div><!-- /.app-layout -->

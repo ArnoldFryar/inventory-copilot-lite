@@ -104,6 +104,8 @@
     setKpi(kpiEls.openPoLines,    fmt(summary.total_lines));
     setKpi(kpiEls.pastDueLines,   fmt(summary.past_due_lines));
     setKpi(kpiEls.dueSoon,        fmt(summary.due_soon_lines));
+    var dueLabel = document.getElementById('kpiDueSoonLabel');
+    if (dueLabel && summary.due_soon_days) dueLabel.textContent = 'Due within ' + summary.due_soon_days + ' days';
     setKpi(kpiEls.highRiskLines,  fmt(summary.high_risk_lines != null ? summary.high_risk_lines : summary.flagged_lines));
     setKpi(kpiEls.suppliersAtRisk, fmt(summary.high_risk_suppliers));
     setKpi(kpiEls.dollarExposure, fmtCurrency(summary.dollar_exposure_at_risk, cur));

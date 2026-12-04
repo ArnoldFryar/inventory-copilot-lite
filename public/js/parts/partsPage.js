@@ -70,7 +70,7 @@
     tiles.appendChild(kpi(fmt(s.covered_by_po), 'Shortages covered by open POs'));
     tiles.appendChild(kpi(fmt(s.late_dependencies), 'Shortages relying on a late PO'));
     tiles.appendChild(kpi(fmt(s.below_min) + ' / ' + fmt(s.below_reorder_point), 'Below min / below reorder point'));
-    tiles.appendChild(kpi(fmt(s.above_max) + (s.value_above_max ? ' · ' + money.format(s.value_above_max) : ''), 'Above max'));
+    tiles.appendChild(kpi(fmt(s.above_max), 'Above max' + (s.value_above_max ? ', ' + money.format(s.value_above_max) + ' over' : '')));
     tiles.appendChild(kpi(fmt(s.drift), 'Parts with parameter drift'));
     tiles.hidden = false;
 

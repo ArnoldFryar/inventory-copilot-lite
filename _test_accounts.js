@@ -272,7 +272,7 @@ async function verifyAccountInBrowser(base, mockUrl, account, file) {
     await choose('northwind.csv', 'SKU,Qty On Hand,ADU,Lead Time\nNW-1,5,1,30');
     await analyze();
     await resultRows.getByText('NW-1', { exact: true }).waitFor();
-    assert.match(await page.locator('#actionBarTimestamp').innerText(), /^Northwind Plant · northwind\.csv/);
+    assert.match(await page.locator('#actionBarTimestamp').innerText(), /^Northwind Plant\s*northwind\.csv/);
     await page.locator('#saveRunBtn').click();
     await page.getByRole('button', { name: 'Open northwind.csv' }).waitFor();
     await shot(page, 'inventory-client');
@@ -553,10 +553,12 @@ async function dryRun({ request, base, account }) {
     const scored = await (await upload('/api/pfep/upload', pfepCsv, 'northfield-pfep.csv', client.id)).json();
     assert.equal((await jsonPost('/api/pfep/runs', { analysisId: scored.analysisId })).status, 201);
   });
+  let procurementRunId;
   await time('Upload open POs (1,500 lines) and save', async () => {
     const scored = await (await upload('/api/procurement/upload', poCsv, 'northfield-open-po.csv', client.id)).json();
     assert.ok(scored.analysisId, JSON.stringify(scored).slice(0, 300));
     assert.equal((await jsonPost('/api/procurement/runs', { analysisId: scored.analysisId })).status, 201);
+    procurementRunId = scored.analysisId;
   });
   for (const [label, factor, name] of [['November', 1.25, 'northfield-inventory-2026-11.csv'], ['December', 1, 'northfield-inventory-2026-12.csv']]) {
     await time(`Upload and save ${label} inventory (5,000 rows)`, async () => {
@@ -598,6 +600,7 @@ async function dryRun({ request, base, account }) {
     await page.goto(base + '/parts');
     await page.getByRole('heading', { name: 'Part view: Northfield Stamping' }).waitFor();
     await page.screenshot({ path: path.join(out, 'part-view.png'), fullPage: false });
+    if (process.env.UI_TOUR_DIR) await uiTour(page, base, process.env.UI_TOUR_DIR, procurementRunId);
     assert.deepEqual(faults, []);
   } finally {
     await browser.close();
@@ -610,6 +613,43 @@ async function dryRun({ request, base, account }) {
     covered_by_po: view.summary.covered_by_po, below_min: view.summary.below_min, above_max: view.summary.above_max,
     drift: view.summary.drift, pfep_match: view.matching.pfep_match_rate, opportunity_change: report.comparison.value_change.change.opportunity_value,
   }));
+}
+
+// Screenshots of every screen at desktop and phone widths (UI_TOUR_DIR).
+async function uiTour(page, base, dir, procurementRunId) {
+  const screens = [
+    ['inventory-upload', '/', async () => page.getByRole('button', { name: 'Run sample', exact: true }).waitFor()],
+    ['inventory-results', '/', async () => {
+      await page.getByRole('button', { name: 'Run sample', exact: true }).click();
+      await page.getByRole('heading', { name: 'Sample inventory review' }).waitFor();
+    }],
+    ['procurement', '/procurement', async () => page.waitForTimeout(800)],
+    ['procurement-upload', '/procurement/upload', async () => page.waitForTimeout(400)],
+    ['procurement-run', '/procurement/runs/' + procurementRunId, async () => page.waitForTimeout(1200)],
+    ['pfep', '/pfep', async () => page.waitForTimeout(1200)],
+    ['pfep-upload', '/pfep/upload', async () => page.waitForTimeout(400)],
+    ['clients', '/clients', async () => page.getByRole('heading', { name: 'Clients', level: 2 }).waitFor()],
+    ['parts', '/parts', async () => page.getByRole('heading', { name: /^Part view:/ }).waitFor()],
+    ['report', '/report', async () => page.getByRole('heading', { name: 'Methodology and assumptions' }).waitFor()],
+    ['billing', '/billing.html', async () => page.waitForTimeout(800)],
+  ];
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    for (const [name, route, ready] of screens) {
+      await page.goto(base + route);
+      await ready();
+      await page.screenshot({ path: path.join(dir, `${name}-${width}.png`), fullPage: width > 400 });
+      const overflow = await page.evaluate(() => {
+        const limit = document.documentElement.clientWidth;
+        if (document.documentElement.scrollWidth <= limit) return [];
+        return [...document.querySelectorAll('body *')]
+          .filter(el => el.getBoundingClientRect().right > limit + 1 && !el.closest('.table-wrap, .cx-table-wrap, [hidden], .hidden'))
+          .slice(0, 5).map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + '.' + [...el.classList].join('.'));
+      });
+      if (overflow.length) console.log(`UI tour: ${name} at ${width}px overflows horizontally:`, overflow.join(', '));
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
 }
 
 async function run() {

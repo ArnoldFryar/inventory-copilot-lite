@@ -76,7 +76,7 @@
       g.appendChild(label);
       var sub = document.createElementNS(SVG, 'text');
       sub.setAttribute('x', '0'); sub.setAttribute('y', String(y + 32)); sub.setAttribute('class', 'sub');
-      sub.textContent = item.count + (item.count === 1 ? ' part' : ' parts') + ' \u00b7 ' + measureLabel[item.measure];
+      sub.textContent = item.count + (item.count === 1 ? ' part' : ' parts') + ', ' + measureLabel[item.measure];
       g.appendChild(sub);
       var track = document.createElementNS(SVG, 'rect');
       track.setAttribute('class', 'track'); track.setAttribute('x', String(left)); track.setAttribute('y', String(y + 8));

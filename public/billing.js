@@ -95,8 +95,11 @@
     }
 
     // Status badge
-    $statusBadge.textContent = status;
-    $statusBadge.className = 'billing-status-badge billing-status--' + status;
+    var statusText = String(status || '').replace(/_/g, ' ');
+    $statusBadge.textContent = statusText.charAt(0).toUpperCase() + statusText.slice(1);
+    var tone = { active: 'pill-run', trialing: 'pill-run', past_due: 'pill-caution', unpaid: 'pill-stop', canceled: '', inactive: '' }[status];
+    $statusBadge.className = 'pill' + (tone ? ' ' + tone : '');
+    $statusBadge.hidden = !status;
 
     // Plan message
     var messages = {

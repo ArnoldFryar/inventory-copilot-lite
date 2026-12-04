@@ -433,7 +433,8 @@ function buildSummary(scoredLines, supplierRollups, insights) {
   const highRiskSuppliers = supplierRollups.filter(r => r.severity === 'High').length;
   const pastDueLines     = scoredLines.filter(l => l.delivery_status === 'overdue');
   const pastDueDollars   = pastDueLines.reduce((s, l) => s + (l.line_amount || 0), 0);
-  const dueSoonLines     = scoredLines.filter(l => (l.risk_flags || []).includes('due_soon'));
+  // due_soon is a scoring rule, not a rollup risk flag, so read applied_rules.
+  const dueSoonLines     = scoredLines.filter(l => (l.applied_rules || []).includes('due_soon'));
   const highRiskLines    = scoredLines.filter(l => l.severity === 'High');
 
   return {
@@ -446,6 +447,7 @@ function buildSummary(scoredLines, supplierRollups, insights) {
     high_risk_suppliers:   highRiskSuppliers,
     high_risk_lines:       highRiskLines.length,
     due_soon_lines:        dueSoonLines.length,
+    due_soon_days:         THRESHOLDS.DUE_SOON_DAYS,
     insights_count:        insights.length,
     past_due_lines:        pastDueLines.length,
     past_due_dollars:      pastDueDollars,

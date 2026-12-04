@@ -80,11 +80,11 @@
     if (on) {
       submitBtn.classList.add('is-loading');
       submitBtn.classList.remove('is-ready');
-      submitLabel.textContent = 'Analysing\u2026';
+      submitLabel.textContent = 'Analyzing\u2026';
       submitBtn.disabled = true;
     } else {
       submitBtn.classList.remove('is-loading');
-      submitLabel.textContent = 'Analyse POs';
+      submitLabel.textContent = 'Analyze open POs';
       // Re-enabled only if a file is still selected
       submitBtn.disabled = !fileInput.files[0];
       if (fileInput.files[0]) submitBtn.classList.add('is-ready');
@@ -105,7 +105,7 @@
       submitBtn.disabled = false;
       submitBtn.classList.add('is-ready');
     } else {
-      if (fileLabelText) fileLabelText.textContent = 'Choose a PO CSV file\u2026';
+      if (fileLabelText) fileLabelText.textContent = 'Choose an open PO file';
       submitBtn.disabled = true;
       submitBtn.classList.remove('is-ready');
     }
@@ -342,7 +342,7 @@
   }
 
   App.procurement.uploadController = { resetUploadState: function () {
-    if (fileLabelText) fileLabelText.textContent = 'Choose a PO CSV file\u2026';
+    if (fileLabelText) fileLabelText.textContent = 'Choose an open PO file';
     if (submitBtn) { submitBtn.disabled = true; submitBtn.classList.remove('is-ready', 'is-loading'); }
     hide(errorBanner);
     hide(warningBanner);

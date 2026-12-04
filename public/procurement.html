@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpsCopilot · Procurement Copilot</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <title>Open purchase orders | OpsCopilot</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/styles/procurement.css" />
+  <link rel="stylesheet" href="/styles/inventory-workbench.css" />
+  <link rel="stylesheet" href="/styles/system.css" />
 </head>
-<body>
+<body class="app inventory-workbench">
 
   <div class="app-layout">
 
@@ -27,9 +27,8 @@
           </a>
           <div class="header-logo-divider" aria-hidden="true"></div>
           <div class="app-header-text">
-            <h1>Procurement Copilot</h1>
+            <h1>Procurement</h1>
           </div>
-          <span class="header-method-pill">Early Access</span>
           <!-- Right-aligned cluster -->
           <div class="header-right-group">
             <span id="planBadge" class="plan-badge hidden"></span>
@@ -49,226 +48,118 @@
         </div>
       </header>
 
-      <main class="app-main">
+      <main id="mainContent" class="app-main">
 
-        <!-- ── Upload CTA banner ─────────────────────────────────────────── -->
-        <section class="pco-upload-banner card">
-          <div class="pco-upload-banner-content">
-            <div class="pco-upload-banner-text">
-              <span class="hero-eyebrow">Procurement Copilot</span>
-              <h2 class="pco-upload-title">Your purchasing command centre</h2>
-              <p class="pco-upload-sub">Upload an open PO report to surface delivery risk, supplier flags, and spend exposure &mdash; scored in&nbsp;seconds.</p>
-              <div class="pco-feature-strip">
-                <span class="pco-feature-item">
-                  <span data-icon="check" data-icon-size="11" aria-hidden="true"></span>
-                  Supplier risk detection
-                </span>
-                <span class="pco-feature-item">
-                  <span data-icon="check" data-icon-size="11" aria-hidden="true"></span>
-                  Past-due &amp; due-soon flags
-                </span>
-                <span class="pco-feature-item">
-                  <span data-icon="check" data-icon-size="11" aria-hidden="true"></span>
-                  Dollar exposure by supplier
-                </span>
-              </div>
-            </div>
-            <div class="pco-upload-banner-actions">
-              <a href="/procurement/upload" class="procurement-cta-primary pco-cta-lg">
-                <span data-icon="upload" data-icon-size="18" data-icon-class="procurement-cta-icon" aria-hidden="true"></span>
-                Upload PO Export
-              </a>
-              <p class="pco-cta-hint">CSV from any ERP &middot; Results in under 3&thinsp;s</p>
-            </div>
+        <section class="page-head">
+          <div>
+            <h2>Open purchase orders</h2>
+            <p>Past-due lines, delivery risk and supplier exposure from the latest saved PO report for this client.</p>
+          </div>
+          <div class="page-actions">
+            <a href="/procurement/upload" class="btn-primary">Upload open POs</a>
           </div>
         </section>
 
-        <!-- ── Signed-out state banner (shown by procurementDashboard.js) ──── -->
-        <div id="dashboardGuestBanner" class="pco-guest-banner hidden" role="status" aria-live="polite">
-          <span class="pco-guest-banner-icon" aria-hidden="true">
-            <span data-icon="lock" data-icon-size="16"></span>
-          </span>
-          <div class="pco-guest-banner-text">
-            <strong>Sign in to access your dashboard history</strong>
-            <span>Analysis results are saved to your account. Sign in to view KPIs, past runs, risk flags, and supplier data.</span>
-          </div>
-          <a href="/?signin=1" class="pco-guest-banner-cta">Sign in</a>
+        <div id="dashboardGuestBanner" class="notice hidden" role="status" aria-live="polite">
+          Sign in to see this client's saved PO reports. <a href="/?signin=1">Sign in</a>
         </div>
 
-        <!-- ── KPI Grid ──────────────────────────────────────────────────── -->
-        <div class="pco-kpi-grid" role="list" aria-label="Key procurement metrics">
-
-          <div class="pco-kpi-card pco-kpi--neutral" role="listitem">
-            <div class="pco-kpi-top">
-              <span class="pco-kpi-label">Open PO Lines</span>
-              <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                <span data-icon="table" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-              </span>
-            </div>
-            <div id="kpiOpenPoLines" class="pco-kpi-value pco-value-placeholder" aria-label="No data yet">&mdash;</div>
-            <div class="pco-kpi-desc">Active lines across all suppliers</div>
+        <div class="board" role="list" aria-label="Open PO summary">
+          <div class="board-cell" role="listitem">
+            <div id="kpiOpenPoLines" class="board-fig pco-value-placeholder">&mdash;</div>
+            <div class="board-lbl">Open PO lines</div>
           </div>
-
-          <div class="pco-kpi-card pco-kpi--danger" role="listitem">
-            <div class="pco-kpi-top">
-              <span class="pco-kpi-label">Past Due Lines</span>
-              <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                <span data-icon="alert" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-              </span>
-            </div>
-            <div id="kpiPastDueLines" class="pco-kpi-value pco-value-placeholder" aria-label="No data yet">&mdash;</div>
-            <div class="pco-kpi-desc">Delivery date already passed</div>
+          <div class="board-cell" role="listitem" data-signal="stop">
+            <div id="kpiPastDueLines" class="board-fig pco-value-placeholder">&mdash;</div>
+            <div class="board-lbl">Past due</div>
           </div>
-
-          <div class="pco-kpi-card pco-kpi--warning" role="listitem">
-            <div class="pco-kpi-top">
-              <span class="pco-kpi-label">Due Soon</span>
-              <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                <span data-icon="summary" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-              </span>
-            </div>
-            <div id="kpiDueSoon" class="pco-kpi-value pco-value-placeholder" aria-label="No data yet">&mdash;</div>
-            <div class="pco-kpi-desc">Due within 7 days</div>
+          <div class="board-cell" role="listitem" data-signal="caution">
+            <div id="kpiDueSoon" class="board-fig pco-value-placeholder">&mdash;</div>
+            <div id="kpiDueSoonLabel" class="board-lbl">Due soon</div>
           </div>
-
-          <div class="pco-kpi-card pco-kpi--alert" role="listitem">
-            <div class="pco-kpi-top">
-              <span class="pco-kpi-label">High Risk Lines</span>
-              <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                <span data-icon="flag" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-              </span>
-            </div>
-            <div id="kpiHighRiskLines" class="pco-kpi-value pco-value-placeholder" aria-label="No data yet">&mdash;</div>
-            <div class="pco-kpi-desc">Single-source or high variance</div>
+          <div class="board-cell" role="listitem" data-signal="stop">
+            <div id="kpiHighRiskLines" class="board-fig pco-value-placeholder">&mdash;</div>
+            <div class="board-lbl">High-risk lines</div>
           </div>
-
-          <div class="pco-kpi-card pco-kpi--purple" role="listitem">
-            <div class="pco-kpi-top">
-              <span class="pco-kpi-label">Suppliers at Risk</span>
-              <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                <span data-icon="user" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-              </span>
-            </div>
-            <div id="kpiSuppliersAtRisk" class="pco-kpi-value pco-value-placeholder" aria-label="No data yet">&mdash;</div>
-            <div class="pco-kpi-desc">Flagged for follow-up</div>
+          <div class="board-cell" role="listitem" data-signal="caution">
+            <div id="kpiSuppliersAtRisk" class="board-fig pco-value-placeholder">&mdash;</div>
+            <div class="board-lbl">Suppliers at risk</div>
           </div>
-
-          <div class="pco-kpi-card pco-kpi--brand" role="listitem">
-            <div class="pco-kpi-top">
-              <span class="pco-kpi-label">Dollar Exposure</span>
-              <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                <span data-icon="chart" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-              </span>
-            </div>
-            <div id="kpiDollarExposure" class="pco-kpi-value pco-value-placeholder" aria-label="No data yet">&mdash;</div>
-            <div class="pco-kpi-desc">At-risk open order value</div>
+          <div class="board-cell" role="listitem">
+            <div id="kpiDollarExposure" class="board-fig pco-value-placeholder">&mdash;</div>
+            <div class="board-lbl">Value of flagged lines</div>
           </div>
+        </div>
 
-        </div><!-- /.pco-kpi-grid -->
-
-        <!-- ── Middle row: Recent Runs + Top Risks ───────────────────────── -->
-        <div class="pco-middle-row">
-
-          <!-- Recent Runs -->
-          <section class="pco-runs-card card" aria-labelledby="pcoRecentRunsTitle">
-            <div class="pco-section-header">
+        <div class="split split-wide-right">
+          <section class="panel" aria-labelledby="pcoTopRisksTitle">
+            <div class="panel-head">
               <div>
-                <h2 id="pcoRecentRunsTitle" class="pco-section-title">Recent Runs</h2>
-                <p class="card-sub">Your last uploaded PO reports</p>
+                <h3 id="pcoTopRisksTitle">What needs attention</h3>
+                <p>The highest-severity findings from the latest report.</p>
               </div>
-              <a href="/procurement/upload" class="pco-section-action" aria-label="Upload a new PO report">
-                <span data-icon="upload" data-icon-size="13" aria-hidden="true"></span>
-                New run
-              </a>
+              <span id="topRisksBadge" class="panel-count hidden"></span>
             </div>
-            <!-- Populated by procurementDashboard.js -->
-            <div id="recentRunsList" class="hidden"></div>
-            <div id="recentRunsEmpty" class="pco-empty-state">
-              <span class="pco-empty-icon-wrap" aria-hidden="true">
-                <span data-icon="history" data-icon-size="26"></span>
-              </span>
-              <p class="pco-empty-title">No runs yet</p>
-              <p class="pco-empty-sub">Upload a PO CSV to start tracking your analysis history here.</p>
-              <a href="/procurement/upload" class="pco-empty-cta">Upload your first report</a>
-            </div>
-            <div id="recentRunsGuest" class="pco-empty-state hidden">
-              <span class="pco-empty-icon-wrap" aria-hidden="true">
-                <span data-icon="history" data-icon-size="26"></span>
-              </span>
-              <p class="pco-empty-title">Sign in to see your history</p>
-              <p class="pco-empty-sub">Analysis runs are saved to your account automatically. Sign in to view and revisit past reports.</p>
-              <a href="/?signin=1" class="pco-empty-cta">Sign in</a>
-            </div>
-          </section>
-
-          <!-- Top Risks / Action Queue -->
-          <section class="pco-risks-card card" aria-labelledby="pcoTopRisksTitle">
-            <div class="pco-section-header">
-              <div>
-                <h2 id="pcoTopRisksTitle" class="pco-section-title">Top Risks</h2>
-                <p class="card-sub">Highest-priority action items from your latest run</p>
-              </div>
-              <span id="topRisksBadge" class="pco-count-badge hidden"></span>
-            </div>
-            <!-- Populated by procurementDashboard.js -->
             <div id="topRisksList" class="hidden"></div>
-            <div id="topRisksEmpty" class="pco-empty-state">
-              <span class="pco-empty-icon-wrap" aria-hidden="true">
-                <span data-icon="risk" data-icon-size="26"></span>
-              </span>
-              <p class="pco-empty-title">No active risks</p>
-              <p class="pco-empty-sub">Risk flags surface automatically after your first PO analysis.</p>
-              <a href="/procurement/upload" class="pco-empty-cta">Run first analysis</a>
+            <div id="topRisksEmpty" class="empty pco-empty-state">
+              <strong class="pco-empty-title">No findings yet</strong>
+              <p class="pco-empty-sub">Findings appear here after you save a PO report for this client.</p>
+              <a href="/procurement/upload" class="pco-empty-cta">Upload open POs</a>
             </div>
-            <div id="topRisksGuest" class="pco-empty-state hidden">
-              <span class="pco-empty-icon-wrap" aria-hidden="true">
-                <span data-icon="lock" data-icon-size="26"></span>
-              </span>
-              <p class="pco-empty-title">Sign in to view risk flags</p>
-              <p class="pco-empty-sub">Risk findings from your saved runs are only visible to signed-in users.</p>
+            <div id="topRisksGuest" class="empty pco-empty-state hidden">
+              <strong class="pco-empty-title">Sign in to see findings</strong>
+              <p class="pco-empty-sub">Findings come from saved reports, which belong to your account.</p>
               <a href="/?signin=1" class="pco-empty-cta">Sign in</a>
             </div>
           </section>
 
-        </div><!-- /.pco-middle-row -->
-
-        <!-- ── Supplier Risk Breakdown ────────────────────────────────────── -->
-        <section class="pco-supplier-card card" aria-labelledby="pcoSupplierTitle">
-          <div class="pco-section-header">
-            <div>
-              <h2 id="pcoSupplierTitle" class="pco-section-title">Supplier Risk Breakdown</h2>
-              <p class="card-sub">Ranked by delivery risk and open-order exposure</p>
+          <section class="panel" aria-labelledby="pcoRecentRunsTitle">
+            <div class="panel-head">
+              <div>
+                <h3 id="pcoRecentRunsTitle">Saved reports</h3>
+                <p>Open a report to see every scored line.</p>
+              </div>
             </div>
-            <span id="supplierBadge" class="pco-count-badge hidden"></span>
+            <div id="recentRunsList" class="hidden"></div>
+            <div id="recentRunsEmpty" class="empty pco-empty-state">
+              <strong class="pco-empty-title">No saved reports</strong>
+              <p class="pco-empty-sub">Upload an open PO export from your ERP to start.</p>
+              <a href="/procurement/upload" class="pco-empty-cta">Upload open POs</a>
+            </div>
+            <div id="recentRunsGuest" class="empty pco-empty-state hidden">
+              <strong class="pco-empty-title">Sign in to see saved reports</strong>
+              <p class="pco-empty-sub">Reports are saved to your account, one list per client.</p>
+              <a href="/?signin=1" class="pco-empty-cta">Sign in</a>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel" aria-labelledby="pcoSupplierTitle">
+          <div class="panel-head">
+            <div>
+              <h3 id="pcoSupplierTitle">Suppliers</h3>
+              <p>Ranked by delivery risk, then by open-order exposure.</p>
+            </div>
+            <span id="supplierBadge" class="panel-count hidden"></span>
           </div>
-          <div id="supplierTableWrap" class="pco-supplier-table-wrap">
-            <table class="pco-supplier-table" aria-label="Supplier risk table">
+          <div id="supplierTableWrap" class="table-wrap">
+            <table class="pco-supplier-table" aria-label="Supplier risk">
               <thead>
                 <tr>
                   <th scope="col">Supplier</th>
-                  <th scope="col" class="pco-th-num">PO Lines</th>
-                  <th scope="col" class="pco-th-num">Past Due</th>
-                  <th scope="col" class="pco-th-num">At Risk</th>
-                  <th scope="col" class="pco-th-num">Spend Exposure</th>
-                  <th scope="col">Status</th>
+                  <th scope="col" class="num">PO lines</th>
+                  <th scope="col" class="num">Past due</th>
+                  <th scope="col" class="num">Flagged</th>
+                  <th scope="col" class="num">Exposure</th>
+                  <th scope="col">Risk</th>
                 </tr>
               </thead>
               <tbody id="supplierTableBody">
                 <tr id="supplierEmptyRow">
-                  <td colspan="6" class="pco-table-empty-cell">
-                    <div class="pco-table-empty-inner">
-                      <span data-icon="user" data-icon-size="20" aria-hidden="true"></span>
-                      <span>No supplier data yet &mdash; <a href="/procurement/upload" class="pco-inline-link">upload a PO report</a> to populate this table.</span>
-                    </div>
-                  </td>
+                  <td colspan="6" class="pco-table-empty-cell">No supplier data yet. <a href="/procurement/upload">Upload open POs</a> to fill this table.</td>
                 </tr>
                 <tr id="supplierGuestRow" class="hidden">
-                  <td colspan="6" class="pco-table-empty-cell">
-                    <div class="pco-table-empty-inner">
-                      <span data-icon="lock" data-icon-size="20" aria-hidden="true"></span>
-                      <span>Supplier risk data is saved to your account. <a href="/?signin=1" class="pco-inline-link">Sign in</a> to view your saved breakdowns.</span>
-                    </div>
-                  </td>
+                  <td colspan="6" class="pco-table-empty-cell"><a href="/?signin=1">Sign in</a> to see supplier risk from saved reports.</td>
                 </tr>
               </tbody>
             </table>
@@ -277,9 +168,6 @@
 
       </main>
 
-      <footer class="app-footer">
-        &copy; 2026 OpsCopilot &middot; Procurement Copilot
-      </footer>
 
     </div><!-- /.app-body -->
   </div><!-- /.app-layout -->

@@ -34,9 +34,9 @@
 
   /* ── Label map ─────────────────────────────────────────────────────── */
   var LABELS = {
-    expedite_email:        'Draft Expedite Email',
-    escalation_summary:    'Escalation Summary',
-    meeting_talking_points: 'Meeting Talking Points',
+    expedite_email:        'Draft expedite email',
+    escalation_summary:    'Escalation summary',
+    meeting_talking_points: 'Meeting talking points',
   };
 
   var ICONS = {
@@ -56,9 +56,9 @@
   }
 
   var FIELD_MAP = {
-    expedite_email:        { icon: '\u2709\uFE0F', title: 'Draft Expedite Email',   panel: 'aiCtxExpedite' },
-    escalation_summary:    { icon: '\uD83D\uDEA8',  title: 'Escalation Summary',     panel: 'aiCtxEscalation' },
-    meeting_talking_points: { icon: '\uD83D\uDCCB', title: 'Meeting Talking Points', panel: 'aiCtxMeeting' },
+    expedite_email:        { icon: '\u2709\uFE0F', title: 'Draft expedite email',   panel: 'aiCtxExpedite' },
+    escalation_summary:    { icon: '\uD83D\uDEA8',  title: 'Escalation summary',     panel: 'aiCtxEscalation' },
+    meeting_talking_points: { icon: '\uD83D\uDCCB', title: 'Meeting talking points', panel: 'aiCtxMeeting' },
   };
 
   /** Read saved context defaults from localStorage. */

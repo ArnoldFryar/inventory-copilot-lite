@@ -3,13 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpsCopilot | Inventory Triage</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <title>Inventory | OpsCopilot</title>
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="styles/inventory-workbench.css" />
+  <link rel="stylesheet" href="/styles/system.css" />
 </head>
-<body class="inventory-workbench">
+<body class="app inventory-workbench">
   <a class="skip-link" href="#mainContent">Skip to inventory triage</a>
 
   <div class="app-layout">
@@ -28,7 +27,7 @@
       </a>
       <div class="header-logo-divider" aria-hidden="true"></div>
       <div class="app-header-text">
-        <h1>Inventory Triage</h1>
+        <h1>Inventory</h1>
       </div>
       <!-- Right-aligned cluster: plan + upgrade + account -->
       <div class="header-right-group">
@@ -52,7 +51,7 @@
       </div>
     </div>
     <nav class="mobile-workspace-nav" aria-label="Mobile workspace navigation">
-      <a href="/" aria-current="page">Triage</a>
+      <a href="/" aria-current="page">Inventory</a>
       <a href="#historySection">History</a>
       <a href="/procurement">Procurement</a>
       <a href="/pfep">PFEP</a>
@@ -207,7 +206,7 @@
 
     <section id="comparisonSection" class="comparison-section card hidden" aria-label="Changes since last upload">
       <div class="comparison-header">
-        <h2 id="comparisonTitle">Changes Since Last Upload</h2>
+        <h2 id="comparisonTitle">Changes since last upload</h2>
         <span id="comparisonPrior" class="comparison-prior"></span>
         <button id="comparisonExportBtn" type="button" class="comparison-export-btn">Export CSV</button>
       </div>
@@ -233,8 +232,8 @@
     -->
     <section id="aiHelpersSection" class="ai-helpers-section card hidden" aria-label="AI helper actions">
       <div class="ai-helpers-header">
-        <h2>AI Draft Helpers</h2>
-        <span class="ai-helpers-tag">Pro &middot; AI-generated drafts</span>
+        <h2>AI drafts</h2>
+        <span class="ai-helpers-tag">For review before sending</span>
       </div>
       <p class="ai-helpers-disclaimer">
         These are AI-generated drafts for human review. Verify all details before sending or acting on this content.
@@ -243,19 +242,19 @@
       <div class="ai-helpers-actions" id="aiHelpersActions">
         <button class="ai-helper-btn" type="button" data-helper="expedite_email">
           <span data-icon="upload" data-icon-size="18" data-icon-class="ai-helper-btn-icon"></span>
-          <span class="ai-helper-btn-label">Draft Expedite Email</span>
+          <span class="ai-helper-btn-label">Draft expedite email</span>
           <span class="ai-helper-btn-desc">Supplier email for urgent parts</span>
           <span class="ai-helper-btn-outcome">Ready-to-send supplier escalation</span>
         </button>
         <button class="ai-helper-btn" type="button" data-helper="escalation_summary">
           <span data-icon="flag" data-icon-size="18" data-icon-class="ai-helper-btn-icon"></span>
-          <span class="ai-helper-btn-label">Escalation Summary</span>
+          <span class="ai-helper-btn-label">Escalation summary</span>
           <span class="ai-helper-btn-desc">Internal summary for leadership</span>
           <span class="ai-helper-btn-outcome">Executive-ready risk brief</span>
         </button>
         <button class="ai-helper-btn" type="button" data-helper="meeting_talking_points">
           <span data-icon="ai" data-icon-size="18" data-icon-class="ai-helper-btn-icon"></span>
-          <span class="ai-helper-btn-label">Meeting Talking Points</span>
+          <span class="ai-helper-btn-label">Meeting talking points</span>
           <span class="ai-helper-btn-desc">S&amp;OP / materials review prep</span>
           <span class="ai-helper-btn-outcome">Structured S&amp;OP talking points</span>
         </button>
@@ -448,7 +447,7 @@
 
     <!-- ── Saved history panel ────────────────────────────────────────────── -->
     <section id="historySection" class="history-section card hidden" aria-label="Saved analysis history">
-      <h2>Saved History</h2>
+      <h2>Saved runs</h2>
       <p class="hint" id="historyHint">Your saved analysis runs appear here.</p>
       <div class="history-toolbar hidden" id="historyToolbar">
         <input

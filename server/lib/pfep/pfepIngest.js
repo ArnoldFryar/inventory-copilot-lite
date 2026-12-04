@@ -126,6 +126,11 @@ function parsePositiveInteger(v) {
 // ---------------------------------------------------------------------------
 const REPL_MAP = {
   'min max': 'min_max',
+  'min-max': 'min_max',
+  'min - max': 'min_max',
+  'two bin': 'kanban',
+  'two-bin': 'kanban',
+  'reorder point': 'reorder_point',
   'min/max': 'min_max',
   'minmax':  'min_max',
   'k':       'kanban',

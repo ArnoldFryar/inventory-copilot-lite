@@ -126,6 +126,14 @@ async function run() {
     assert.equal(analysis.summary.total_lines ?? analysis.lines.length, analysis.lines.length);
   });
 
+  test('due-soon lines are counted in the summary with the window used', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const analysis = analyzePOs([line({ requested_date: soon, confirmed_date: soon, order_date: today })]);
+    assert.equal(analysis.summary.due_soon_lines, 1);
+    assert.equal(analysis.summary.due_soon_days, THRESHOLDS.DUE_SOON_DAYS);
+  });
+
   test('analyzeRows on an empty set returns an empty result', () => {
     const analysis = analyzePOs([]);
     assert.deepEqual(analysis.lines, []);

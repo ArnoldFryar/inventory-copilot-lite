@@ -272,8 +272,10 @@
     const date = data.analyzedAt ? new Date(data.analyzedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '';
     const activeClient = window.ClientContext && window.ClientContext.current();
     const clientName = (data.client && data.client.name) || (activeClient && activeClient.name) || '';
-    element('actionBarTimestamp').textContent = [clientName, data.fileName || 'Inventory upload', data.worksheet,
-      count(totals.total) + ' rows', count(scored) + ' scored', date].filter(Boolean).join(' · ');
+    const meta = element('actionBarTimestamp');
+    meta.replaceChildren(...[clientName, data.fileName || 'Inventory upload', data.worksheet,
+      count(totals.total) + ' rows, ' + count(scored) + ' scored', date ? 'Analyzed ' + date : '']
+      .filter(Boolean).map(text => content('span', text)));
     const messages = [];
     if (!scored) messages.push('No shortage rating is available. Review missing or invalid inputs.');
     else if (needsData) messages.push(count(needsData) + ' rows need data and have no shortage rating.');

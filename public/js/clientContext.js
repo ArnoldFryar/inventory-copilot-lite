@@ -76,6 +76,7 @@
     }).join('');
     host.innerHTML =
       '<label class="sidebar-client-label" for="sidebarClientSelect">Client</label>' +
+      '<span class="sidebar-client-code" aria-hidden="true">' + esc(active ? active.code : '') + '</span>' +
       '<div class="sidebar-client-row">' +
         '<select id="sidebarClientSelect" class="sidebar-client-select">' + options + '</select>' +
       '</div>';

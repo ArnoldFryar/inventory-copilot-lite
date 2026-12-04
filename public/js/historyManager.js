@@ -50,8 +50,8 @@
       const item = node('li', '', 'history-item');
       const details = node('div', '', 'history-item-info');
       const date = new Date(run.uploaded_at).toLocaleString();
-      details.append(node('strong', run.file_name), node('small', date + ' · ' + run.part_count + ' rows' +
-        (run.source_type === 'sample' ? ' · Sample' : '')));
+      details.append(node('strong', run.file_name), node('small', run.part_count + ' rows, saved ' + date +
+        (run.source_type === 'sample' ? ' (sample)' : '')));
       const actions = node('div', '', 'history-item-actions');
       const open = node('button', 'Open');
       open.type = 'button';

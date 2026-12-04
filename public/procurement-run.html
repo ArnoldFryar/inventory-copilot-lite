@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OpsCopilot · Run Detail</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/styles/procurement.css" />
+  <link rel="stylesheet" href="/styles/inventory-workbench.css" />
+  <link rel="stylesheet" href="/styles/system.css" />
 </head>
-<body>
+<body class="app inventory-workbench">
 
   <div class="app-layout">
 
@@ -31,7 +31,6 @@
             <span class="pco-breadcrumb-sep" aria-hidden="true">/</span>
             <h1 id="runDetailTitle">Run Detail</h1>
           </div>
-          <span class="header-method-pill">Early Access</span>
           <div class="header-right-group">
             <span id="planBadge" class="plan-badge hidden"></span>
             <div id="accountMenu" class="account-menu hidden">
@@ -52,250 +51,138 @@
 
       <main class="app-main" id="runDetailMain">
 
-        <!-- ── Loading skeleton ──────────────────────────────────── -->
-        <div id="runLoadingState" class="pco-run-loading" aria-live="polite" aria-label="Loading run detail">
-          <div class="pco-skeleton-card">
-            <div class="pco-skel pco-skel--title"></div>
-            <div class="pco-skel pco-skel--line"></div>
-            <div class="pco-skel pco-skel--line pco-skel--short"></div>
-          </div>
-          <div class="pco-kpi-grid">
-            <div class="pco-skel pco-skel--kpi"></div>
-            <div class="pco-skel pco-skel--kpi"></div>
-            <div class="pco-skel pco-skel--kpi"></div>
-            <div class="pco-skel pco-skel--kpi"></div>
-            <div class="pco-skel pco-skel--kpi"></div>
-            <div class="pco-skel pco-skel--kpi"></div>
-          </div>
+        <div id="runLoadingState" class="notice-quiet" aria-live="polite">Loading the report…</div>
+
+        <div id="runErrorState" class="panel empty pco-empty-state hidden" role="alert">
+          <strong class="pco-empty-title" id="runErrorTitle">This report could not be opened</strong>
+          <p class="pco-empty-sub" id="runErrorMsg">Something went wrong while loading it. Try again.</p>
+          <a href="/procurement" class="pco-empty-cta">Back to open POs</a>
         </div>
 
-        <!-- ── Error state ───────────────────────────────────────── -->
-        <div id="runErrorState" class="pco-empty-state card hidden" role="alert">
-          <span class="pco-empty-icon-wrap" aria-hidden="true">
-            <span data-icon="alert" data-icon-size="28"></span>
-          </span>
-          <p class="pco-empty-title" id="runErrorTitle">Could not load run</p>
-          <p class="pco-empty-sub" id="runErrorMsg">An unexpected error occurred. Please try again.</p>
-          <a href="/procurement" class="pco-empty-cta">Back to Procurement</a>
-        </div>
+        <div id="runContent" class="stack hidden">
 
-        <!-- ── Run content (hidden until loaded) ─────────────────── -->
-        <div id="runContent" class="hidden">
-
-          <!-- ── Executive Summary card ────────────────────────── -->
-          <div class="pco-run-summary-card card" id="execSummaryCard">
-            <div class="pco-run-summary-header">
-              <div class="pco-run-summary-meta">
-                <div class="pco-run-file-row">
-                  <span data-icon="file" data-icon-size="15" data-icon-class="pco-run-file-icon" aria-hidden="true"></span>
-                  <span id="runFileName" class="pco-run-file-name"></span>
-                  <span id="runSeverityBadge" class="pco-severity-badge"></span>
-                </div>
-                <div class="pco-run-meta-row">
-                  <span class="pco-run-meta-item">
-                    <span data-icon="clock" data-icon-size="11" aria-hidden="true"></span>
-                    <span id="runDate"></span>
-                  </span>
-                  <span class="pco-run-meta-sep" aria-hidden="true">&middot;</span>
-                  <span class="pco-run-meta-item" id="runLineCountItem">
-                    <span data-icon="table" data-icon-size="11" aria-hidden="true"></span>
-                    <span id="runLineCount"></span>
-                  </span>
-                  <span class="pco-run-meta-sep" aria-hidden="true">&middot;</span>
-                  <span class="pco-run-meta-item" id="runSupplierCountItem">
-                    <span data-icon="user" data-icon-size="11" aria-hidden="true"></span>
-                    <span id="runSupplierCount"></span>
-                  </span>
-                </div>
-              </div>
-              <div class="pco-run-summary-actions">
-                <a href="/procurement" class="procurement-cta-secondary pco-run-back-btn">
-                  <span data-icon="arrow-left" data-icon-size="13" aria-hidden="true"></span>
-                  All Runs
-                </a>
-              </div>
+          <section class="page-head" id="execSummaryCard">
+            <div>
+              <h2><span id="runFileName"></span> <span id="runSeverityBadge" class="pco-severity-badge"></span></h2>
+              <ul class="page-meta">
+                <li>Saved <b id="runDate"></b></li>
+                <li id="runLineCountItem"><b id="runLineCount"></b></li>
+                <li id="runSupplierCountItem"><b id="runSupplierCount"></b></li>
+              </ul>
             </div>
-
-            <!-- Ingest warnings banner (shown if ingestWarnings present) -->
-            <div id="ingestWarningsBanner" class="pco-ingest-warn hidden">
-              <span data-icon="alert" data-icon-size="12" aria-hidden="true"></span>
-              <span id="ingestWarningsText"></span>
-            </div>
-          </div>
-
-          <!-- ── KPI Strip ──────────────────────────────────────── -->
-          <div class="pco-kpi-grid" role="list" aria-label="Run metrics">
-
-            <div class="pco-kpi-card pco-kpi--neutral" role="listitem">
-              <div class="pco-kpi-top">
-                <span class="pco-kpi-label">Total Lines</span>
-                <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                  <span data-icon="table" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-                </span>
-              </div>
-              <div id="kpiTotalLines" class="pco-kpi-value">&mdash;</div>
-              <div class="pco-kpi-desc">PO lines analysed</div>
-            </div>
-
-            <div class="pco-kpi-card pco-kpi--danger" role="listitem">
-              <div class="pco-kpi-top">
-                <span class="pco-kpi-label">Past Due Lines</span>
-                <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                  <span data-icon="alert" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-                </span>
-              </div>
-              <div id="kpiPastDue" class="pco-kpi-value">&mdash;</div>
-              <div class="pco-kpi-desc">Lines with missed delivery dates</div>
-            </div>
-
-            <div class="pco-kpi-card pco-kpi--warning" role="listitem">
-              <div class="pco-kpi-top">
-                <span class="pco-kpi-label">Past Due Dollars</span>
-                <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                  <span data-icon="chart" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-                </span>
-              </div>
-              <div id="kpiPastDueDollars" class="pco-kpi-value">&mdash;</div>
-              <div class="pco-kpi-desc">Open order value overdue</div>
-            </div>
-
-            <div class="pco-kpi-card pco-kpi--alert" role="listitem">
-              <div class="pco-kpi-top">
-                <span class="pco-kpi-label">Flagged Lines</span>
-                <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                  <span data-icon="flag" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-                </span>
-              </div>
-              <div id="kpiFlaggedLines" class="pco-kpi-value">&mdash;</div>
-              <div class="pco-kpi-desc">Lines with any risk flag</div>
-            </div>
-
-            <div class="pco-kpi-card pco-kpi--purple" role="listitem">
-              <div class="pco-kpi-top">
-                <span class="pco-kpi-label">High Risk Suppliers</span>
-                <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                  <span data-icon="user" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-                </span>
-              </div>
-              <div id="kpiHighRiskSuppliers" class="pco-kpi-value">&mdash;</div>
-              <div class="pco-kpi-desc">Flagged for follow-up</div>
-            </div>
-
-            <div class="pco-kpi-card pco-kpi--brand" role="listitem">
-              <div class="pco-kpi-top">
-                <span class="pco-kpi-label">Dollar Exposure</span>
-                <span class="pco-kpi-icon-wrap" aria-hidden="true">
-                  <span data-icon="chart" data-icon-size="14" data-icon-class="pco-kpi-icon"></span>
-                </span>
-              </div>
-              <div id="kpiDollarExposure" class="pco-kpi-value">&mdash;</div>
-              <div class="pco-kpi-desc">At-risk open order value</div>
-            </div>
-
-          </div><!-- /.pco-kpi-grid -->
-
-          <!-- ── AI Executive Summary ───────────────────────────── -->
-          <section id="aiSummarySection" class="card pco-ai-summary-card hidden" aria-labelledby="aiSummaryTitle">
-            <div class="pco-section-header">
-              <div>
-                <div class="pco-ai-title-row">
-                  <span class="pco-ai-sparkle" aria-hidden="true">&#10024;</span>
-                  <h2 id="aiSummaryTitle" class="pco-section-title">AI Executive Summary</h2>
-                </div>
-                <p class="card-sub">Generated from deterministic risk analysis — <a href="#insightsSection" class="pco-ai-link">view source data</a></p>
-              </div>
-              <span class="pco-ai-badge">AI-generated</span>
-            </div>
-            <div id="aiSummaryBody" class="pco-ai-summary-body"></div>
-            <div id="aiSummaryMeta" class="pco-ai-summary-meta hidden">
-              <span id="aiSummaryModel" class="pco-ai-meta-item"></span>
-              <span class="pco-ai-meta-sep" aria-hidden="true">&middot;</span>
-              <span id="aiSummaryDate" class="pco-ai-meta-item"></span>
-            </div>
-            <div class="pco-ai-disclaimer">
-              <span data-icon="alert" data-icon-size="11" aria-hidden="true"></span>
-              <span>AI-generated summary for human review. Verify all details before acting.</span>
+            <div class="page-actions">
+              <a href="/procurement" class="btn">All reports</a>
             </div>
           </section>
 
-          <!-- ── Top Insights ───────────────────────────────────── -->
-          <section class="card pco-insights-card" aria-labelledby="insightsSectionTitle" id="insightsSection">
-            <div class="pco-section-header">
+          <div id="ingestWarningsBanner" class="notice hidden"><span id="ingestWarningsText"></span></div>
+
+          <div class="board" role="list" aria-label="Report summary">
+            <div class="board-cell" role="listitem">
+              <div id="kpiTotalLines" class="board-fig">&mdash;</div>
+              <div class="board-lbl">PO lines</div>
+            </div>
+            <div class="board-cell" role="listitem" data-signal="stop">
+              <div id="kpiPastDue" class="board-fig">&mdash;</div>
+              <div class="board-lbl">Past due</div>
+            </div>
+            <div class="board-cell" role="listitem" data-signal="stop">
+              <div id="kpiPastDueDollars" class="board-fig">&mdash;</div>
+              <div class="board-lbl">Past-due value</div>
+            </div>
+            <div class="board-cell" role="listitem" data-signal="caution">
+              <div id="kpiFlaggedLines" class="board-fig">&mdash;</div>
+              <div class="board-lbl">Flagged lines</div>
+            </div>
+            <div class="board-cell" role="listitem" data-signal="caution">
+              <div id="kpiHighRiskSuppliers" class="board-fig">&mdash;</div>
+              <div class="board-lbl">High-risk suppliers</div>
+            </div>
+            <div class="board-cell" role="listitem">
+              <div id="kpiDollarExposure" class="board-fig">&mdash;</div>
+              <div class="board-lbl">Value of flagged lines</div>
+            </div>
+          </div>
+
+          <section id="aiSummarySection" class="panel hidden" aria-labelledby="aiSummaryTitle">
+            <div class="panel-head">
               <div>
-                <h2 id="insightsSectionTitle" class="pco-section-title">Top Insights</h2>
-                <p class="card-sub">Risk-engine findings ranked by severity</p>
+                <h3 id="aiSummaryTitle">Summary drafted by AI</h3>
+                <p>Written from the findings below. Check it against them before sharing.</p>
               </div>
-              <span id="insightsBadge" class="pco-count-badge hidden"></span>
+            </div>
+            <div id="aiSummaryBody" class="pco-ai-summary-body"></div>
+            <p id="aiSummaryMeta" class="panel-foot hidden"><span id="aiSummaryModel"></span>, <span id="aiSummaryDate"></span></p>
+          </section>
+
+          <section class="panel" aria-labelledby="insightsSectionTitle" id="insightsSection">
+            <div class="panel-head">
+              <div>
+                <h3 id="insightsSectionTitle">Findings</h3>
+                <p>Patterns across lines and suppliers, most severe first.</p>
+              </div>
+              <span id="insightsBadge" class="panel-count hidden"></span>
             </div>
             <div id="insightsList" class="pco-insights-list"></div>
           </section>
 
-          <!-- ── Middle row: Action Queue + Supplier Rollups ────── -->
-          <div class="pco-middle-row">
-
-            <!-- Action Queue -->
-            <section class="pco-runs-card card" aria-labelledby="actionQueueTitle">
-              <div class="pco-section-header">
+          <div class="split split-run">
+            <section class="panel" aria-labelledby="actionQueueTitle">
+              <div class="panel-head">
                 <div>
-                  <h2 id="actionQueueTitle" class="pco-section-title">Action Queue</h2>
-                  <p class="card-sub">Open tasks from this analysis</p>
+                  <h3 id="actionQueueTitle">Follow-ups</h3>
+                  <p>High-risk lines to chase with suppliers.</p>
                 </div>
-                <span id="actionBadge" class="pco-count-badge hidden"></span>
+                <span id="actionBadge" class="panel-count hidden"></span>
               </div>
               <div id="actionQueueBody"></div>
             </section>
 
-            <!-- Supplier Rollups -->
-            <section class="pco-supplier-card card" aria-labelledby="supplierRollupTitle">
-              <div class="pco-section-header">
+            <section class="panel" aria-labelledby="supplierRollupTitle">
+              <div class="panel-head">
                 <div>
-                  <h2 id="supplierRollupTitle" class="pco-section-title">Supplier Risk Breakdown</h2>
-                  <p class="card-sub">Ranked by delivery risk and spend exposure</p>
+                  <h3 id="supplierRollupTitle">Suppliers</h3>
+                  <p>Ranked by delivery risk, then by spend.</p>
                 </div>
-                <span id="supplierBadge" class="pco-count-badge hidden"></span>
+                <span id="supplierBadge" class="panel-count hidden"></span>
               </div>
-              <div class="pco-supplier-table-wrap">
+              <div class="table-wrap">
                 <table class="pco-supplier-table" aria-labelledby="supplierRollupTitle">
                   <thead>
                     <tr>
                       <th scope="col">Supplier</th>
-                      <th scope="col" class="pco-th-num">Lines</th>
-                      <th scope="col" class="pco-th-num">Overdue</th>
-                      <th scope="col" class="pco-th-num">Past Due $</th>
-                      <th scope="col" class="pco-th-num">Spend Share</th>
-                      <th scope="col">Severity</th>
+                      <th scope="col" class="num">Lines</th>
+                      <th scope="col" class="num">Past due</th>
+                      <th scope="col" class="num">Past-due value</th>
+                      <th scope="col" class="num">Share of spend</th>
+                      <th scope="col">Risk</th>
                     </tr>
                   </thead>
                   <tbody id="supplierRollupBody"></tbody>
                 </table>
               </div>
             </section>
+          </div>
 
-          </div><!-- /.pco-middle-row -->
-
-          <!-- ── PO Lines Risk Table ────────────────────────────── -->
-          <section class="pco-supplier-card card" aria-labelledby="poLinesSectionTitle">
-            <div class="pco-section-header">
+          <section class="panel" aria-labelledby="poLinesSectionTitle">
+            <div class="panel-head">
               <div>
-                <h2 id="poLinesSectionTitle" class="pco-section-title">PO Lines</h2>
-                <p class="card-sub">All lines scored by risk — showing flagged lines first</p>
+                <h3 id="poLinesSectionTitle">PO lines</h3>
+                <p>Flagged lines first. <span id="poLinesShowing" class="pco-table-count"></span></p>
               </div>
-              <div class="pco-table-controls">
-                <span id="poLinesShowing" class="pco-table-count"></span>
-                <button id="poLinesToggle" class="pco-section-action hidden" type="button">Show all lines</button>
-              </div>
+              <button id="poLinesToggle" class="btn hidden" type="button">Show all lines</button>
             </div>
-            <div class="pco-supplier-table-wrap">
+            <div class="table-wrap">
               <table class="pco-supplier-table pco-po-lines-table" aria-labelledby="poLinesSectionTitle">
                 <thead>
                   <tr>
-                    <th scope="col">PO / Line</th>
+                    <th scope="col">PO and line</th>
                     <th scope="col">Supplier</th>
                     <th scope="col">Description</th>
-                    <th scope="col" class="pco-th-num">Line Amount</th>
-                    <th scope="col" class="pco-th-num">Days Var.</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Severity</th>
+                    <th scope="col" class="num">Line amount</th>
+                    <th scope="col" class="num">Days late or early</th>
+                    <th scope="col">Delivery</th>
+                    <th scope="col">Risk</th>
                     <th scope="col">Flags</th>
                   </tr>
                 </thead>
@@ -304,13 +191,9 @@
             </div>
           </section>
 
-        </div><!-- /#runContent -->
+        </div>
 
       </main>
-
-      <footer class="app-footer">
-        &copy; 2026 OpsCopilot &middot; Procurement Copilot
-      </footer>
 
     </div><!-- /.app-body -->
   </div><!-- /.app-layout -->

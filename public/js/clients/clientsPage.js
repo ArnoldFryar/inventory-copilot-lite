@@ -86,11 +86,11 @@
     var head = el('div', { className: 'cx-client-head' }, [
       el('div', {}, [
         el('h3', { text: client.name }),
-        el('div', { className: 'cx-client-meta', text: 'Code ' + client.code + ' · created ' + new Date(client.created_at).toLocaleDateString() }),
+        el('div', { className: 'cx-client-meta', text: 'Code ' + client.code + ', created ' + new Date(client.created_at).toLocaleDateString() }),
       ]),
       el('div', { className: 'cx-actions' }, [
         closed ? el('span', { className: 'cx-pill cx-pill-closed', text: 'Closed' }) : null,
-        el('span', { className: 'cx-pill ' + (client.ai_enabled ? 'cx-pill-medium' : 'cx-pill-low'), text: client.ai_enabled ? 'AI on' : 'AI off' }),
+        el('span', { className: 'pill' + (client.ai_enabled ? ' pill-inbound' : ''), text: client.ai_enabled ? 'AI drafts on' : 'AI drafts off' }),
         isActive ? el('span', { className: 'cx-pill cx-pill-low', text: 'Active' }) : el('button', {
           className: 'cx-btn', type: 'button', text: 'Make active',
           onclick: function () { window.ClientContext.set(client.id); window.location.href = '/'; },

@@ -3,139 +3,104 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpsCopilot-Lite · Billing</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="billing.css" />
+  <title>Plan and billing | OpsCopilot</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/styles/inventory-workbench.css" />
+  <link rel="stylesheet" href="/styles/system.css" />
 </head>
-<body>
+<body class="app inventory-workbench">
+  <a class="skip-link" href="#mainContent">Skip to plan and billing</a>
 
-  <header class="app-header">
-    <div class="app-header-inner">
-      <div class="app-header-text">
-        <h1>
-          <a href="/" class="header-home-link">OpsCopilot&#8209;Lite</a>
-          <span class="header-badge">Billing</span>
-        </h1>
-        <p class="subtitle">Manage your subscription and plan.</p>
-      </div>
-      <div class="header-right-group">
-        <div id="accountMenu" class="account-menu hidden">
-          <span id="accountEmail" class="account-email"></span>
-          <button id="accountAvatarBtn" class="account-avatar-btn" type="button" aria-label="Account menu" aria-expanded="false" aria-haspopup="true">
-            <span id="accountInitial" class="account-initial" aria-hidden="true"></span>
-          </button>
-          <div id="accountDropdown" class="account-dropdown hidden" role="menu">
-            <span class="account-dropdown-email" id="accountDropdownEmail"></span>
-            <hr class="account-dropdown-sep" />
-            <button id="signOutBtn" class="account-dropdown-item" type="button" role="menuitem">Sign out</button>
+  <div class="app-layout">
+    <nav id="appSidebar" class="app-sidebar" aria-label="Application navigation"></nav>
+
+    <div class="app-body">
+      <header class="app-header">
+        <div class="app-header-inner">
+          <a href="/" class="header-logo" aria-label="OpsCopilot home">
+            <img src="/assets/logo/opscopilot-mark-gradient.svg" class="header-logo-mark" width="24" height="24" alt="" aria-hidden="true" draggable="false">
+            <span class="header-logo-name">OpsCopilot</span>
+          </a>
+          <div class="app-header-text"><h1>Plan and billing</h1></div>
+          <div class="header-right-group">
+            <div id="accountMenu" class="account-menu hidden">
+              <span id="accountEmail" class="account-email"></span>
+              <button id="accountAvatarBtn" class="account-avatar-btn" type="button" aria-label="Account menu" aria-expanded="false" aria-haspopup="true">
+                <span id="accountInitial" class="account-initial" aria-hidden="true"></span>
+              </button>
+              <div id="accountDropdown" class="account-dropdown hidden" role="menu">
+                <span class="account-dropdown-email" id="accountDropdownEmail"></span>
+                <hr class="account-dropdown-sep" />
+                <button id="signOutBtn" class="account-dropdown-item" type="button" role="menuitem">Sign out</button>
+              </div>
+            </div>
+            <button id="signInBtn" class="sign-in-btn hidden" type="button">Sign in</button>
           </div>
         </div>
-        <button id="signInBtn" class="sign-in-btn hidden" type="button">Sign in</button>
-      </div>
-    </div>
-  </header>
+      </header>
 
-  <main class="billing-main">
-
-    <!-- Section 0 — Pro value framing -->
-    <section class="billing-card billing-value-card" aria-label="Pro operating value">
-      <p class="billing-eyebrow">Pro operating loop</p>
-      <h2>Keep every materials review moving after the first upload.</h2>
-      <p class="billing-value-copy">Pro is built for the repeat cadence: save each baseline, export the review packet, compare the next run, and draft the follow-up your team needs to act.</p>
-      <div class="billing-value-grid" aria-label="Pro outcomes">
-        <div>
-          <strong>Full results</strong>
-          <span>Analyze full ERP exports without the Free row cap.</span>
-        </div>
-        <div>
-          <strong>Saved baselines</strong>
-          <span>Turn each run into a searchable audit trail.</span>
-        </div>
-        <div>
-          <strong>Trend proof</strong>
-          <span>Show new, resolved, improved, and worsened risks.</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="billing-card billing-comparison">
-      <h2>Compare plans</h2>
-      <div class="billing-plans-grid">
-        <div class="billing-plan-col billing-plan-col--free">
-          <h3>Free</h3>
-          <ul>
-            <li>Full-file counts with a preview of the first 50 ranked rows</li>
-            <li>CSV and XLSX imports, with column mapping</li>
-            <li>Review parts, coverage, and data gaps</li>
-          </ul>
-        </div>
-        <div class="billing-plan-col billing-plan-col--pro">
-          <h3>Pro <span id="publicPlanPrice" class="billing-plan-price-inline"></span></h3>
-          <ul>
-            <li>Full results up to 50,000 rows and 5 MB</li>
-            <li>CSV, XLSX and print reports</li>
-            <li>Explicit run saves, comparisons and AI drafts</li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <!-- Loading state -->
-    <div id="billingLoading" class="billing-loading">
-      <div class="billing-spinner"></div>
-      <p>Loading billing information&hellip;</p>
-    </div>
-
-    <!-- Error state -->
-    <div id="billingError" class="billing-banner billing-banner--error hidden">
-      <span id="billingErrorMsg"></span>
-    </div>
-
-    <!-- Success banner (e.g. after returning from Stripe) -->
-    <div id="billingSuccess" class="billing-banner billing-banner--success hidden">
-      <span id="billingSuccessMsg"></span>
-    </div>
-
-    <!-- Main content — hidden until loaded -->
-    <div id="billingContent" class="billing-content hidden">
-
-      <!-- Section A — Current Plan Card -->
-      <section class="billing-card billing-plan-card">
-        <div class="billing-plan-header">
+      <main id="mainContent" class="app-main billing-main">
+        <section class="page-head">
           <div>
-            <span id="planLabel" class="billing-plan-label">Free</span>
-            <span id="statusBadge" class="billing-status-badge"></span>
+            <h2>Plan and billing</h2>
+            <p>Your current plan, what each plan includes, and where to change it.</p>
           </div>
-        </div>
-        <p id="planMessage" class="billing-plan-message"></p>
-        <p id="renewalInfo" class="billing-renewal hidden"></p>
-      </section>
+        </section>
 
-      <!-- Section B — Action Buttons -->
-      <section class="billing-card billing-actions">
-        <button id="upgradeBtn" class="billing-btn billing-btn--primary hidden" type="button">
-          Upgrade to Pro
-        </button>
-        <button id="manageBtn" class="billing-btn billing-btn--secondary hidden" type="button">
-          Manage Subscription
-        </button>
-        <p id="actionSpinner" class="billing-action-spinner hidden">Redirecting&hellip;</p>
-      </section>
+        <p id="billingLoading" class="notice-quiet">Loading your plan…</p>
+        <div id="billingError" class="error-banner hidden" role="alert"><span id="billingErrorMsg"></span></div>
+        <div id="billingSuccess" class="notice notice-run hidden" role="status"><span id="billingSuccessMsg"></span></div>
 
+        <section id="billingContent" class="panel billing-current hidden" aria-labelledby="planLabel">
+          <div class="billing-current-head">
+            <div>
+              <p class="billing-kicker">Current plan</p>
+              <h3 id="planLabel" class="billing-plan-label">Free</h3>
+            </div>
+            <span id="statusBadge" class="pill"></span>
+          </div>
+          <p id="planMessage" class="billing-plan-message"></p>
+          <p id="renewalInfo" class="billing-renewal hidden"></p>
+          <div class="page-actions">
+            <button id="upgradeBtn" class="btn-primary hidden" type="button">Upgrade to Pro</button>
+            <button id="manageBtn" class="btn hidden" type="button">Manage subscription</button>
+            <span id="actionSpinner" class="notice-quiet hidden">Opening Stripe…</span>
+          </div>
+        </section>
 
+        <section class="panel" aria-labelledby="comparePlans">
+          <div class="panel-head">
+            <div>
+              <h3 id="comparePlans">What each plan includes</h3>
+              <p>Pro is for the monthly cadence: save each review, compare it with the last one, and hand over the report.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="cx-table billing-compare">
+              <thead>
+                <tr><th scope="col"></th><th scope="col">Free</th><th scope="col">Pro <span id="publicPlanPrice"></span></th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Rows analyzed</th><td>Counts for the whole file, first 50 ranked rows shown</td><td>Every row, up to 50,000 rows and 5 MB</td></tr>
+                <tr><th scope="row">Imports</th><td>CSV and XLSX with column mapping</td><td>CSV and XLSX with saved mapping profiles</td></tr>
+                <tr><th scope="row">Saved reviews and comparisons</th><td>Not included</td><td>Included, per client</td></tr>
+                <tr><th scope="row">Clients, part view and client report</th><td>Not included</td><td>Included</td></tr>
+                <tr><th scope="row">Exports</th><td>Not included</td><td>CSV, XLSX and print-ready reports</td></tr>
+                <tr><th scope="row">AI drafts</th><td>Not included</td><td>Included, switched on per client</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
     </div>
-  </main>
+  </div>
 
-  <footer class="app-footer">
-    <a href="/">Back to Inventory Triage</a>
-  </footer>
-
-  <!-- Auth module (shared with main app) -->
-  <script src="auth.js"></script>
-  <script src="analytics.js"></script>
-  <script src="billing.js"></script>
-
+  <script src="/js/sidebarRenderer.js"></script>
+  <script src="/auth.js"></script>
+  <script src="/js/clientContext.js"></script>
+  <script src="/analytics.js"></script>
+  <script src="/js/Icon.js"></script>
+  <script src="/js/supportModal.js"></script>
+  <script src="/billing.js"></script>
 </body>
 </html>

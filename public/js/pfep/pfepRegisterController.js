@@ -87,6 +87,11 @@
 
   // ── State ────────────────────────────────────────────────────────────────
   var allParts = [];
+  var shownParts = [];
+  var tablePage = 0;
+  var TABLE_PAGE = 100;
+  // Register-wide counts, used for both the board and the alert list.
+  var registerCounts = {};
 
   // ── KPI population ───────────────────────────────────────────────────────
   function setKpi(el, value) {
@@ -114,6 +119,12 @@
       return false;
     }).length;
 
+    registerCounts = {
+      data_gap_count: parts.filter(function (p) { return !p.supplier || p.lead_time_days == null; }).length,
+      param_conflict_count: paramIssues,
+      single_source_a_count: singleSrcA,
+    };
+
     setKpi(kpiEls.totalParts,      fmt(total));
     setKpi(kpiEls.aClassParts,     fmt(aCount));
     setKpi(kpiEls.missingSupplier, fmt(noSupp));
@@ -124,18 +135,32 @@
 
   // ── ABC class badge ──────────────────────────────────────────────────────
   function abcBadge(cls) {
-    if (!cls) return '<span class="pco-sev-pill pco-sev-pill--none">\u2014</span>';
+    if (!cls) return '<span class="pco-td-muted">\u2014</span>';
     var sev = cls === 'A' ? 'high' : cls === 'B' ? 'medium' : 'low';
     return '<span class="pco-sev-pill pco-sev-pill--' + sev + '">' + escHtml(cls) + '</span>';
   }
 
+  var METHOD_LABELS = { min_max: 'Min-max', kanban: 'Kanban', mrp: 'MRP', reorder_point: 'Reorder point', other: 'Other' };
+  function methodLabel(method) {
+    if (!method) return '\u2014';
+    return METHOD_LABELS[method] || String(method).replace(/_/g, ' ');
+  }
+
   // ── Parts Register table ─────────────────────────────────────────────────
-  function populateTable(parts) {
-    if (!pfepTableBody || !parts || parts.length === 0) return;
+  function populateTable(parts, keepPage) {
+    if (!pfepTableBody || !parts) return;
+    shownParts = parts;
+    if (!keepPage) tablePage = 0;
+    var pages = Math.max(1, Math.ceil(parts.length / TABLE_PAGE));
+    tablePage = Math.min(tablePage, pages - 1);
+    var start = tablePage * TABLE_PAGE;
 
     var html = '';
-    var limit = Math.min(parts.length, 200);
-    for (var i = 0; i < limit; i++) {
+    var limit = Math.min(parts.length, start + TABLE_PAGE);
+    if (!parts.length) {
+      html = '<tr><td colspan="12" class="pco-table-empty-cell">No parts match this filter.</td></tr>';
+    }
+    for (var i = start; i < limit; i++) {
       var p = parts[i];
       html +=
         '<tr>' +
@@ -143,7 +168,7 @@
           '<td>' + escHtml(p.part_description || '\u2014') + '</td>' +
           '<td>' + escHtml(p.supplier || '\u2014') + '</td>' +
           '<td>' + abcBadge(p.abc_class) + '</td>' +
-          '<td>' + escHtml(p.replenishment_method || '\u2014') + '</td>' +
+          '<td>' + escHtml(methodLabel(p.replenishment_method)) + '</td>' +
           '<td class="pco-td-num">' + (p.lead_time_days != null ? p.lead_time_days + ' d' : '\u2014') + '</td>' +
           '<td class="pco-td-num">' + fmt(p.min_qty) + '</td>' +
           '<td class="pco-td-num">' + fmt(p.max_qty) + '</td>' +
@@ -158,14 +183,29 @@
     pfepTableBody.innerHTML = html;
 
     if (pfepPartsBadge) {
-      pfepPartsBadge.textContent = parts.length + ' part' + (parts.length === 1 ? '' : 's');
-      show(pfepPartsBadge);
+      pfepPartsBadge.textContent = fmt(allParts.length) + ' part' + (allParts.length === 1 ? '' : 's');
+      // The subtext already states the count; the badge stays hidden.
     }
 
     if (pfepSubtext) {
-      pfepSubtext.textContent = 'Ranked by part number \u00b7 ' + fmt(parts.length) + ' total';
+      pfepSubtext.textContent = fmt(parts.length) + ' of ' + fmt(allParts.length) + ' parts, sorted by part number';
+    }
+    var pager = document.getElementById('pfepPager');
+    if (pager) {
+      pager.hidden = parts.length <= TABLE_PAGE;
+      document.getElementById('pfepPageStatus').textContent = 'Page ' + (tablePage + 1) + ' of ' + pages;
+      document.getElementById('pfepPrev').disabled = tablePage === 0;
+      document.getElementById('pfepNext').disabled = tablePage >= pages - 1;
     }
   }
+
+  ['pfepPrev', 'pfepNext'].forEach(function (id, index) {
+    var button = document.getElementById(id);
+    if (button) button.addEventListener('click', function () {
+      tablePage += index === 0 ? -1 : 1;
+      populateTable(shownParts, true);
+    });
+  });
 
   // ── Search / filter ──────────────────────────────────────────────────────
   function filterAndRender(query) {
@@ -195,9 +235,7 @@
     for (var i = 0; i < limit; i++) {
       var r = runs[i];
       var s = r.summary_json || {};
-      var severity = 'Low';
-      if ((s.data_gap_count || 0) > 0 || (s.alert_count || 0) > 3) severity = 'High';
-      else if ((s.alert_count || 0) > 0) severity = 'Medium';
+      var alerts = s.alert_count || 0;
 
       html +=
         '<li class="pco-runs-item">' +
@@ -207,8 +245,8 @@
               '<span class="pco-runs-date">' + escHtml(fmtDate(r.uploaded_at)) + '</span>' +
             '</div>' +
             '<div class="pco-runs-item-meta">' +
-              '<span class="pco-runs-lines">' + fmt(r.part_count) + ' parts</span>' +
-              '<span class="pco-sev-dot pco-sev-dot--' + severity.toLowerCase() + '" title="' + escHtml(severity) + ' quality"></span>' +
+              '<span class="pco-runs-lines">' + fmt(r.part_count) + ' parts' +
+                (alerts > 0 ? ', ' + fmt(alerts) + ' alert' + (alerts === 1 ? '' : 's') + ' at import' : '') + '</span>' +
             '</div>' +
           '</div>' +
         '</li>';
@@ -239,7 +277,15 @@
       alerts.push({ severity: 'Medium', title: 'Single-Source A-Class', description: s.single_source_a_count + ' A-class part(s) with no backup supplier' });
     }
 
-    if (alerts.length === 0) return;
+    if (alerts.length === 0) {
+      var emptyTitle = pfepAlertsEmpty && pfepAlertsEmpty.querySelector('.pco-empty-title');
+      var emptySub = pfepAlertsEmpty && pfepAlertsEmpty.querySelector('.pco-empty-sub');
+      var emptyCta = pfepAlertsEmpty && pfepAlertsEmpty.querySelector('.pco-empty-cta');
+      if (emptyTitle) emptyTitle.textContent = 'No data-quality alerts';
+      if (emptySub) emptySub.textContent = 'Every part in the register has a supplier, a lead time and consistent min, max and pack quantities.';
+      if (emptyCta) emptyCta.remove();
+      return;
+    }
 
     var SEV_ORDER = { High: 0, Medium: 1, Low: 2 };
     alerts.sort(function (a, b) {
@@ -362,7 +408,7 @@
           // Alerts from most-recent run
           var latest = runs[0];
           var summary = latest.summary_json || {};
-          populateAlerts(summary);
+          populateAlerts(Object.assign({}, summary, registerCounts));
         }
 
         hydrateIcons();
