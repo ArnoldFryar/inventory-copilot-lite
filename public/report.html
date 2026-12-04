@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventory review</title>
+  <link rel="stylesheet" href="/styles/report.css" />
+</head>
+<body class="report-body">
+  <div class="report-toolbar" role="toolbar" aria-label="Report actions">
+    <a href="/parts">Back to part view</a>
+    <span class="report-toolbar-spacer"></span>
+    <span id="toolbarStatus" class="report-toolbar-status" role="status" aria-live="polite"></span>
+    <button id="downloadWorkbook" type="button" disabled>Download workbook</button>
+    <button id="printReport" type="button" class="primary" disabled>Print or save as PDF</button>
+  </div>
+
+  <main id="report" class="report" aria-live="polite">
+    <p id="reportStatus" class="report-status">Loading report…</p>
+  </main>
+
+  <script src="/auth.js"></script>
+  <script src="/js/clientContext.js"></script>
+  <script src="/js/report/reportPage.js"></script>
+</body>
+</html>

@@ -289,6 +289,11 @@ async function verifyAccountInBrowser(base, mockUrl, account, file) {
     assert.match(await page.locator('#partDialogBody').innerText(), /PO-9/);
     await shot(page, 'parts-detail');
     await page.keyboard.press('Escape');
+    await page.goto(base + '/report');
+    await page.getByRole('heading', { name: 'Bolt Inc', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: 'Methodology and assumptions' }).waitFor();
+    assert.equal(await page.locator('#printReport').isEnabled(), true);
+    await shot(page, 'report');
     assert.equal(await page.getByRole('button', { name: 'Open near-limit-browser.csv' }).count(), 0);
     assert.deepEqual(faults, []);
     console.log(`Browser sign-in, recovery feedback, explicit save, reopen, filtered export, mapping reuse, client switch and client-scoped history passed. ${file.length} bytes / 49,000 rows rendered in ${elapsed} ms.`);
@@ -411,6 +416,24 @@ async function verifyClientIsolation({ request, post, pro, other, free }) {
   assert.equal(view.summary.covered_by_po, 1);
   assert.equal(view.pfep.parts, 12);
   assert.equal((await json(await request('/api/parts?inventoryRun=not-a-uuid', pro, { headers: as(bolt.id) }))).status, 400);
+  // Client report: figures equal the saved run; workbook has every tab.
+  assert.equal((await json(await request('/api/report', free))).status, 403);
+  const report = (await json(await request('/api/report', pro, { headers: as(bolt.id) }))).body;
+  const savedParts = runs.get(partsInventory.analysisId);
+  assert.equal(report.meta.client.name, 'Bolt Inc');
+  assert.equal(report.meta.run.file_name, 'bolt-parts.csv');
+  assert.equal(report.headline.total_value, savedParts.summary_json.counts.total_value);
+  assert.equal(report.headline.shortage_net, 0);
+  assert.ok(report.narrative.length >= 3);
+  assert.ok(report.comparison, 'report compares with the previous Bolt run');
+  const workbookReply = await request('/api/report.xlsx', pro, { headers: as(bolt.id) });
+  assert.equal(workbookReply.status, 200);
+  assert.match(workbookReply.headers.get('content-disposition'), /BOLT-inventory-review-/);
+  const reportBook = new ExcelJS.Workbook();
+  await reportBook.xlsx.load(Buffer.from(await workbookReply.arrayBuffer()));
+  assert.deepEqual(reportBook.worksheets.map(sheet => sheet.name), ['Summary', 'Top exceptions', 'All rows', 'Part view', 'Methodology']);
+  assert.equal(reportBook.getWorksheet('All rows').rowCount, 3);
+
   // Acme's part view never sees Bolt's POs or PFEP.
   const acmeView = (await json(await request('/api/parts', pro, { headers: as(acme.id) }))).body;
   assert.equal(acmeView.procurementRun, null);

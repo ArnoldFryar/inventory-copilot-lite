@@ -145,6 +145,25 @@ async function compareRun(req, res) {
   }));
 }
 
+// The comparison used by the client report: the latest earlier complete run
+// for the same client with the same basis, or null.
+async function comparisonFor(userId, target) {
+  if (!supabaseAdmin || !hasFullResults(target)) return null;
+  const previous = await supabaseAdmin.from('analysis_runs').select(metadataColumns)
+    .eq('user_id', userId).eq('client_id', target.client_id)
+    .eq('module_key', target.module_key).eq('source_type', target.source_type)
+    .lt('uploaded_at', target.uploaded_at).order('uploaded_at', { ascending: false }).limit(50);
+  if (previous.error) throw new Error('Failed reading saved baselines.');
+  const candidate = previous.data.find(run => sameBasis(target, run));
+  if (!candidate) return null;
+  const { data: baseline, error } = await ownedRun(userId, candidate.id);
+  if (error) throw new Error('Failed reading baseline.');
+  if (!baseline || !hasFullResults(baseline)) return null;
+  return Object.assign(compareRuns(target.results_json, baseline.results_json), {
+    priorRunId: baseline.id, priorUploadedAt: baseline.uploaded_at, priorFileName: baseline.file_name,
+  });
+}
+
 async function getRun(req, res) {
   if (unavailable(res)) return;
   if (!validId(req.params.id)) return res.status(404).json({ error: 'Run could not be found.' });
@@ -180,4 +199,4 @@ async function getAnalysis(user, id, saved) {
   };
 }
 
-module.exports = { createRun, listRuns, compareRun, getRun, deleteRun, getAnalysis };
+module.exports = { createRun, listRuns, compareRun, getRun, deleteRun, getAnalysis, comparisonFor, ownedRun };

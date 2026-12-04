@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.5.0-phase4] 2026-12-04: Client deliverable
+
+### Added
+- Client report at `/report` (print or save as PDF): branded cover, headline dollars, findings written from fixed templates, value-by-status chart, top 25 exceptions by value at risk, unpriced shortages, open orders and PFEP, change since the last review, ABC and aging, data gaps, methodology and assumptions.
+- `GET /api/report` and `GET /api/report.xlsx` (Summary, Top exceptions, All rows, Part view, Methodology).
+- Comparisons report the dollar change (inventory value, excess, no movement, opportunity) when both runs have costs, shown in the comparison panel.
+- Sidebar links to the part view and the client report.
+- `_test_report.js` (7 tests: report figures equal the saved run, narrative states the same figures); API, workbook and browser tests for the report.
+
 ## [2.4.0-phase3] 2026-12-04: Joined part view
 
 ### Added

@@ -71,6 +71,10 @@ The browser sends the active client in an `X-Client-Id` header; the server check
 
 `/parts` joins the active client's latest saved inventory run, latest saved procurement run and PFEP register on part number. It shows coverage before and after open POs due inside the lead time, PFEP compliance (below min, below reorder point, above max), parameter drift and how well the files match. Part numbers match exactly unless the client is set to normalized matching. Save the inventory and procurement runs first; the view always uses saved data.
 
+## Client report
+
+`/report` builds the deliverable for the active client from its latest saved inventory run (or `?run=<id>`), the part view and the change since the previous comparable run. Use the browser's Print or Save as PDF; branding (accent colour, prepared for) comes from the client settings. **Download workbook** gives the same content as an Excel file. Every figure comes from the saved run, and the findings are written from fixed templates, not AI.
+
 ## Database migrations
 
 `supabase_migration.sql` is the baseline schema. Later changes live in `supabase/migrations/` as numbered files. Apply them in order, in a staging project first:

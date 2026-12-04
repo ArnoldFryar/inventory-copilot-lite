@@ -132,6 +132,10 @@
   h += icon('dashboard');
   h += '<span>Part view</span></a>';
 
+  h += '<a href="/report" class="sidebar-nav-item">';
+  h += icon('summary');
+  h += '<span>Client report</span></a>';
+
   h += '<a href="/clients" class="sidebar-nav-item' + (pathname === '/clients' ? ' is-active' : '') + '">';
   h += icon('list');
   h += '<span>Clients</span></a>';

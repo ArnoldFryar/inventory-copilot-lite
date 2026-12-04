@@ -56,7 +56,7 @@
 
     // Leadership sentence
     if (dom.comparisonSentence) {
-      dom.comparisonSentence.textContent = cmp.leadershipSentence || '';
+      dom.comparisonSentence.textContent = [cmp.leadershipSentence, cmp.valueSentence].filter(Boolean).join(' ');
     }
 
     // Summary grid: compact stat cards for key change categories
