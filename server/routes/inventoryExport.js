@@ -11,7 +11,9 @@ const { supabaseAdmin } = require('../../supabaseClient');
 const router = express.Router();
 const fields = ['part_number', 'site', 'uom', 'usage_uom', 'supplier', 'description', 'on_hand',
   'daily_usage', 'lead_time', 'coverage_raw', 'lead_time_gap', 'status', 'severity', 'reason',
-  'recommended_action', 'source_row'];
+  'recommended_action', 'abc_class', 'unit_cost', 'cost_source', 'value', 'excess_qty', 'excess_value',
+  'shortage_value', 'value_at_risk', 'annual_usage_value', 'last_issue_date', 'months_since_issue', 'aging_bucket',
+  'source_row'];
 
 router.post('/api/inventory/export.xlsx', requireAuth, rateLimit({
   windowMs: 60_000, limit: 10, keyGenerator: req => req.user.id,

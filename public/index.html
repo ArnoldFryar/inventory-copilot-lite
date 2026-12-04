@@ -56,6 +56,7 @@
       <a href="#historySection">History</a>
       <a href="/procurement">Procurement</a>
       <a href="/pfep">PFEP</a>
+      <a href="/clients">Clients</a>
       <a href="/billing.html">Plan</a>
     </nav>
   </header>
@@ -129,9 +130,18 @@
         <button type="button" data-inventory-filter="Urgent Stockout Risk"><strong id="metricUrgent"></strong>Urgent</button>
         <button type="button" data-inventory-filter="Stockout Risk"><strong id="metricStockout"></strong>Below lead time</button>
         <button type="button" data-inventory-filter="excess"><strong id="metricExcess"></strong>Excess review</button>
+        <button type="button" data-inventory-filter="No Movement"><strong id="metricNoMovement"></strong>No movement</button>
         <button type="button" data-inventory-filter="unscored"><strong id="metricInvalid"></strong>Needs data</button>
         <button type="button" data-inventory-filter="zero"><strong id="metricZero"></strong>Zero on hand</button>
       </div>
+      <div id="valueSection" class="cx-kpis inventory-values hidden" aria-label="Inventory value">
+        <div class="cx-kpi"><strong id="valueTotal"></strong><span>Inventory value</span></div>
+        <div class="cx-kpi"><strong id="valueOpportunity"></strong><span>Working-capital opportunity</span></div>
+        <div class="cx-kpi"><strong id="valueExcess"></strong><span>Excess above target</span></div>
+        <div class="cx-kpi"><strong id="valueNoMovement"></strong><span>No movement</span></div>
+        <div class="cx-kpi"><strong id="valueCoverage"></strong><span>Rows with a unit cost</span></div>
+      </div>
+      <p id="valueHint" class="upload-status hidden" role="status"></p>
       <p id="noInventoryShortages" class="upload-status hidden" role="status"></p>
       <p id="warningBanner" class="warning-banner hidden" role="status"></p>
     </section>
@@ -159,8 +169,12 @@
         <select id="filterStatus" class="filter-select">
           <option value="exceptions">Exceptions</option><option value="">All rows</option>
           <option value="Urgent Stockout Risk">Urgent</option><option value="Stockout Risk">Below lead time</option>
-          <option value="excess">Excess review</option><option value="unscored">Needs data</option>
+          <option value="excess">Excess review</option><option value="No Movement">No movement</option><option value="unscored">Needs data</option>
           <option value="zero">Zero on hand</option><option value="Healthy">Healthy</option>
+        </select>
+        <label for="filterAbc" class="visually-hidden">ABC class</label>
+        <select id="filterAbc" class="filter-select">
+          <option value="">All classes</option><option value="A">Class A</option><option value="B">Class B</option><option value="C">Class C</option>
         </select>
         <button id="clearInventoryFilters" type="button">Clear filters</button>
       </div>
@@ -173,6 +187,7 @@
           <th scope="col">Status</th>
           <th scope="col" class="numeric"><button data-sort="coverage_raw" type="button">Coverage / lead</button></th>
           <th scope="col" class="numeric"><button data-sort="lead_time_gap" type="button">Gap</button></th>
+          <th scope="col" class="numeric"><button data-sort="value_at_risk" type="button">Value at risk</button></th>
           <th scope="col">Next check</th>
           <th scope="col"><span class="visually-hidden">Part details</span></th>
         </tr></thead>

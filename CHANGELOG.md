@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.3.0-phase2] 2026-12-04: Dollars and segmentation
+
+### Added
+- Unit cost (or extended value) columns; cost falls back to the client's PFEP register. Rows carry inventory value, excess quantity and dollars above the excess threshold, shortage value, value at risk and annual usage value.
+- Summary dollars: total value, excess, dead stock excess, no movement, shortage, working-capital opportunity, value coverage, cost sources, aging buckets and ABC totals.
+- ABC classification by annual usage value (80/95 by default, configurable per client), with PFEP class as fallback for unpriced rows.
+- Per-client thresholds with per-class (A, B, C) overrides, validated on save and recorded on every run.
+- Last issue and last receipt date columns with aging (0-12, 12-24, over 24 months).
+- Inventory page: value KPIs, value-at-risk column (sortable), ABC filter, No Movement filter and count; dollar fields in CSV and XLSX exports.
+- Larger uploads for admin accounts: 25 MB and 250,000 rows (100,000 rows analyze in about 2 seconds).
+- `_test_value.js`: 12 hand-checked tests for the dollar math, ABC and thresholds; API tests for PFEP cost fallback and client thresholds.
+
+### Changed
+- Stock with zero usage is now **No Movement** (Medium) instead of No Usage Data (Low). No Usage Data remains for zero usage with nothing on hand.
+- Rule version is `inventory-3`. Runs saved earlier do not compare with new runs.
+- Comparison risk order includes No Movement, and the comparison basis includes the client thresholds.
+
 ## [2.2.0-phase1] 2026-12-04: Client layer
 
 ### Added

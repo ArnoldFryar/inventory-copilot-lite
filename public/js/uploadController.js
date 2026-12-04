@@ -11,7 +11,8 @@
     ['part_number', 'Part number', true], ['on_hand', 'On-hand quantity', true],
     ['daily_usage', 'Usage'], ['lead_time', 'Lead time'], ['site', 'Site or warehouse'],
     ['uom', 'On-hand unit'], ['usage_uom', 'Usage unit'], ['supplier', 'Supplier'],
-    ['description', 'Description'],
+    ['description', 'Description'], ['unit_cost', 'Unit cost'], ['extended_value', 'Extended value (if no unit cost)'],
+    ['last_issue_date', 'Last issue date'], ['last_receipt_date', 'Last receipt date'],
   ];
   let pendingFile;
   let lastReview;
@@ -199,7 +200,10 @@
 
   async function analyze(file, options = {}, flags = {}) {
     if (!file || state.inFlight) return;
-    if (file.size > 5 * 1024 * 1024) return App.showError('The file exceeds the 5 MB upload limit.');
+    const largeUploads = state.currentProfile?.is_admin === true;
+    if (file.size > (largeUploads ? 25 : 5) * 1024 * 1024) {
+      return App.showError(`The file exceeds the ${largeUploads ? 25 : 5} MB upload limit.`);
+    }
     const runRequest = ++requestId;
     state.inFlight = true;
     dom.loadSampleBtn.disabled = true;

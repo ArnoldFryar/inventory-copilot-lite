@@ -132,3 +132,19 @@
 .inventory-workbench .cx-field input:not([type=checkbox]),
 .inventory-workbench .cx-field select { height: 40px; min-height: 40px; padding: 7px 12px; }
 .inventory-workbench .cx-form-grid .cx-actions { align-self: start; padding-top: 22px; }
+
+/* Inventory page: value KPIs and value column on small screens. */
+.inventory-values { margin-top: 8px; }
+@media (max-width: 699px) {
+  /* Phones keep the triage queue first; dollar KPIs are on larger screens
+     and in the client report. */
+  .inventory-workbench .inventory-values { display: none; }
+  .inventory-workbench #valueHint { display: none; }
+  /* The value column is in each row's details on small screens. */
+  .inventory-workbench #resultsTable .value-cell { display: none; }
+  .inventory-workbench .results-section #filterAbc { flex: 0 0 auto; width: auto; min-width: 0; }
+}
+@media (max-width: 699px) {
+  /* Client management is a desktop and tablet task; phones keep one nav row. */
+  .inventory-workbench .mobile-workspace-nav a[href="/clients"] { display: none; }
+}

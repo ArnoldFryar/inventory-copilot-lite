@@ -2,18 +2,14 @@
 
 const cfg         = require('./config');
 const { resolveHeaders } = require('./columnMap');
+const { resolveThresholds, DEFAULT_RATIOS } = require('./server/lib/thresholds');
+const { parseDate } = require('./server/lib/procurement/procurementIngest');
 
-// Destructure so all existing references below remain unchanged.
-// Thresholds are defined and documented in config.js — edit them there.
-const {
-  CRITICAL_RATIO,
-  URGENT_RATIO,
-  EXCESS_RATIO,
-  DEAD_STOCK_RATIO,
-  TOP_PRIORITY_MAX
-} = cfg;
+// Default thresholds are defined and documented in config.js; clients can
+// override them (server/lib/thresholds.js).
+const { TOP_PRIORITY_MAX } = cfg;
 
-const RULE_VERSION = 'inventory-2';
+const RULE_VERSION = 'inventory-3';
 
 function formatDays(value) {
   if (value > 0 && value < 0.1) return '<0.1';
@@ -89,32 +85,43 @@ function safePositiveNumber(raw) {
 
 // ---------------------------------------------------------------------------
 // classifyRow
-// Pure classification function — takes validated numbers, returns status,
-// severity, reason, and recommended_action. No I/O, no side effects.
+// Pure classification function — takes validated numbers and the threshold
+// ratios for the row's ABC class, returns status, severity, reason and
+// recommended_action. No I/O, no side effects.
 //
 // Status taxonomy (in priority order):
-//   Urgent Stockout Risk  — coverage ≤ lead_time × URGENT_RATIO (< lead_time)
-//                           Critical sub-band: coverage ≤ lead_time × CRITICAL_RATIO
+//   Urgent Stockout Risk  — coverage ≤ lead_time × urgent_ratio (< lead_time)
+//                           Critical sub-band: coverage ≤ lead_time × critical_ratio
 //   Stockout Risk         — coverage < lead_time (non-urgent)
-//   No Usage Data         — daily_usage === 0 (cannot compute coverage)
-//   Potential Dead Stock  — coverage > lead_time × DEAD_STOCK_RATIO  [Medium severity]
-//   Excess Inventory      — coverage > lead_time × EXCESS_RATIO      [Low severity]
-//   Healthy               — coverage ≥ lead_time and ≤ lead_time × EXCESS_RATIO
+//   No Movement           — daily_usage === 0 with stock on hand  [Medium]
+//   No Usage Data         — daily_usage === 0 and nothing on hand [Low]
+//   Potential Dead Stock  — coverage > lead_time × dead_stock_ratio [Medium]
+//   Excess Inventory      — coverage > lead_time × excess_ratio     [Low]
+//   Healthy               — coverage ≥ lead_time and ≤ lead_time × excess_ratio
 // ---------------------------------------------------------------------------
-function classifyRow(onHand, dailyUsage, leadTime) {
+function classifyRow(onHand, dailyUsage, leadTime, ratios = DEFAULT_RATIOS) {
+  const { critical_ratio: criticalRatio, urgent_ratio: urgentRatio,
+    excess_ratio: excessRatio, dead_stock_ratio: deadStockRatio } = ratios;
 
   // ── No usage signal ────────────────────────────────────────────────────
-  // daily_usage = 0 means we have no consumption rate to compute coverage.
-  // This is distinct from Excess: we simply cannot classify the part.
+  // Stock with zero consumption is the core obsolescence pool in most
+  // engagements: it carries its full value and needs a disposition decision.
   if (dailyUsage === 0) {
+    if (onHand > 0) {
+      return {
+        coverage:           null,
+        status:             'No Movement',
+        severity:           'Medium',
+        reason:             `No consumption recorded with ${onHand} on hand`,
+        recommended_action: 'Confirm the part is still active; if not, plan disposition (return, rework, sell or scrap)'
+      };
+    }
     return {
       coverage:           null,
       status:             'No Usage Data',
-      // Low — this is a data-quality / investigation item, not an active supply
-      // action.  Grouping it with Stockout Risk (Medium) inflates priority counts
-      // and misleads reviewers sorting exports by severity.
+      // Low — nothing on hand and nothing consumed: a data-quality item only.
       severity:           'Low',
-      reason:             `Daily usage is 0; cannot compute coverage (on hand: ${onHand})`,
+      reason:             'Daily usage is 0 and nothing is on hand; cannot compute coverage',
       recommended_action: 'Verify part activity in ERP — no consumption recorded in this export'
     };
   }
@@ -125,23 +132,19 @@ function classifyRow(onHand, dailyUsage, leadTime) {
   const gap = leadTime - rawCoverage;
   const pctRemaining = Number(((rawCoverage / leadTime) * 100).toPrecision(4));
 
-  // ── Critical stockout (≤ CRITICAL_RATIO of lead time remaining) ────────
-  // Coverage at or below 25 % of lead time — standard replenishment lead time
-  // cannot complete before stock runs out.  Line stoppage is imminent.
-  if (rawCoverage < leadTime && rawCoverage <= leadTime * CRITICAL_RATIO) {
+  // ── Critical stockout (≤ critical_ratio of lead time remaining) ────────
+  if (rawCoverage < leadTime && rawCoverage <= leadTime * criticalRatio) {
     return {
       coverage, coverage_raw: rawCoverage, lead_time_gap: gap,
       status:             'Urgent Stockout Risk',
       severity:           'High',
-      reason:             `Coverage ${shownCoverage} days — only ${pctRemaining}% of lead time ${leadTime} days remains (critical threshold: ${CRITICAL_RATIO * 100}%)`,
+      reason:             `Coverage ${shownCoverage} days — only ${pctRemaining}% of lead time ${leadTime} days remains (critical threshold: ${criticalRatio * 100}%)`,
       recommended_action: 'Escalate immediately — coverage may not last until a standard replenishment order arrives'
     };
   }
 
-  // ── Urgent stockout (≤ URGENT_RATIO of lead time remaining) ───────────
-  // Less than URGENT_RATIO of lead time remaining in stock.
-  // At 50 % you are already consuming the "emergency" window.
-  if (rawCoverage < leadTime && rawCoverage <= leadTime * URGENT_RATIO) {
+  // ── Urgent stockout (≤ urgent_ratio of lead time remaining) ───────────
+  if (rawCoverage < leadTime && rawCoverage <= leadTime * urgentRatio) {
     return {
       coverage, coverage_raw: rawCoverage, lead_time_gap: gap,
       status:             'Urgent Stockout Risk',
@@ -163,30 +166,23 @@ function classifyRow(onHand, dailyUsage, leadTime) {
   }
 
   // ── Potential dead stock ───────────────────────────────────────────────
-  // Coverage exceeds DEAD_STOCK_RATIO × lead time — far above any reasonable
-  // safety stock level.  Indicates possible obsolescence, demand collapse, or
-  // severe over-procurement.  Disposition decision (return, scrap, write-off)
-  // is required.  Severity is Medium because this is a financial risk that
-  // belongs in the priority panel alongside active supply risks.
-  if (rawCoverage > leadTime * DEAD_STOCK_RATIO) {
+  if (rawCoverage > leadTime * deadStockRatio) {
     return {
       coverage, coverage_raw: rawCoverage, lead_time_gap: gap,
       status:             'Potential Dead Stock',
       severity:           'Medium',
-      reason:             `Coverage ${shownCoverage} days — more than ${DEAD_STOCK_RATIO}\u00d7 lead time of ${leadTime} days`,
+      reason:             `Coverage ${shownCoverage} days — more than ${deadStockRatio}× lead time of ${leadTime} days`,
       recommended_action: 'Evaluate for disposition — possible obsolete or severely over-procured part'
     };
   }
 
   // ── Excess inventory ──────────────────────────────────────────────────
-  // Coverage exceeds EXCESS_RATIO × lead time — more than two full replenishment
-  // windows in stock suggests over-procurement or reduced demand.
-  if (rawCoverage > leadTime * EXCESS_RATIO) {
+  if (rawCoverage > leadTime * excessRatio) {
     return {
       coverage, coverage_raw: rawCoverage, lead_time_gap: gap,
       status:             'Excess Inventory',
       severity:           'Low',
-      reason:             `Coverage ${shownCoverage} days — more than ${EXCESS_RATIO}\u00d7 lead time of ${leadTime} days`,
+      reason:             `Coverage ${shownCoverage} days — more than ${excessRatio}× lead time of ${leadTime} days`,
       recommended_action: 'Review excess for demand pull-in, return to supplier, or reallocation'
     };
   }
@@ -202,29 +198,37 @@ function classifyRow(onHand, dailyUsage, leadTime) {
 }
 
 // ---------------------------------------------------------------------------
-// analyzeRow
-// Parses and validates a single raw CSV row using the resolved field map,
-// then delegates to classifyRow.
-//
-// Parameters:
-//   row      — raw object from csv-parser (keys are original CSV headers)
-//   fieldMap — { canonical → rawKey } produced by resolveHeaders() in
-//              analyzeRows().  Resolved once per batch, not per row.
-//
-// Returns a RowResult:
-//  {
-//    part_number        : string,
-//    on_hand            : number | null,
-//    daily_usage        : number | null,
-//    lead_time          : number | null,
-//    coverage           : number | null,
-//    status             : string,
-//    severity           : 'High' | 'Medium' | 'Low',
-//    reason             : string,
-//    recommended_action : string
-//  }
+// Dates and aging
 // ---------------------------------------------------------------------------
-function analyzeRow(row, fieldMap, options, sourceRow) {
+const DAY_MS = 86_400_000;
+
+function toIsoDate(raw) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const parsed = parseDate(raw);
+  return parsed && parsed.value ? parsed.value : null;
+}
+
+function monthsBetween(isoDate, asOf) {
+  const then = Date.parse(isoDate + 'T00:00:00Z');
+  if (!Number.isFinite(then)) return null;
+  const months = (asOf - then) / DAY_MS / 30.4375;
+  return months < 0 ? 0 : Math.floor(months * 10) / 10;
+}
+
+function agingBucket(months) {
+  if (months === null || months === undefined) return null;
+  if (months < 12) return '0-12 months';
+  if (months < 24) return '12-24 months';
+  return 'Over 24 months';
+}
+
+// ---------------------------------------------------------------------------
+// parseRow
+// Parses and validates a single raw row using the resolved field map. The
+// row is classified later, once its ABC class (which can change thresholds)
+// is known.
+// ---------------------------------------------------------------------------
+function parseRow(row, fieldMap, options, sourceRow) {
   const get = field => fieldMap[field] === undefined ? undefined : row[fieldMap[field]];
   const text = field => String(get(field) ?? '').trim();
   const part = text('part_number');
@@ -233,6 +237,25 @@ function analyzeRow(row, fieldMap, options, sourceRow) {
   const lead = safePositiveNumber(get('lead_time')) * (options.leadTimeUnit === 'calendar_weeks' ? 7 : 1);
   const unit = text('uom');
   const usageUnit = text('usage_uom');
+
+  // Unit cost: the file's unit cost, else extended value / on hand, else the
+  // client's PFEP register. Missing cost stays null, never zero.
+  const pfep = options.pfep instanceof Map ? options.pfep.get(part) : undefined;
+  const fileCost = safePositiveNumber(get('unit_cost'));
+  const extended = safePositiveNumber(get('extended_value'));
+  let unitCost = null;
+  let costSource = null;
+  if (Number.isFinite(fileCost)) {
+    unitCost = fileCost; costSource = 'file';
+  } else if (Number.isFinite(extended) && Number.isFinite(onHand) && onHand > 0) {
+    unitCost = extended / onHand; costSource = 'derived';
+  } else if (pfep && Number.isFinite(pfep.unit_cost) && pfep.unit_cost > 0) {
+    unitCost = pfep.unit_cost; costSource = 'pfep';
+  }
+
+  const lastIssue = toIsoDate(get('last_issue_date'));
+  const lastReceipt = toIsoDate(get('last_receipt_date'));
+
   const rowData = {
     row_id: String(sourceRow),
     source_row: sourceRow,
@@ -245,6 +268,10 @@ function analyzeRow(row, fieldMap, options, sourceRow) {
     on_hand: Number.isFinite(onHand) ? onHand : null,
     daily_usage: Number.isFinite(usage) ? usage : null,
     lead_time: Number.isFinite(lead) ? lead : null,
+    unit_cost: unitCost,
+    cost_source: costSource,
+    last_issue_date: lastIssue,
+    last_receipt_date: lastReceipt,
   };
 
   const issues = [];
@@ -261,19 +288,90 @@ function analyzeRow(row, fieldMap, options, sourceRow) {
 
   const rawCoverage = part && !mixedUnits && Number.isFinite(onHand) && usage > 0 ? onHand / usage : null;
   if (rawCoverage !== null && !Number.isFinite(rawCoverage)) issues.push('Coverage is outside the supported range');
-  if (issues.length) {
-    return {
-      ...rowData,
-      coverage: Number.isFinite(rawCoverage) ? +rawCoverage.toFixed(1) : null,
-      coverage_raw: Number.isFinite(rawCoverage) ? rawCoverage : null,
-      lead_time_gap: null,
-      status: 'Invalid',
-      severity: 'Low',
-      reason: issues.join('. '),
-      recommended_action: 'Review the source data or column mapping before assigning a shortage rating',
-    };
+
+  return { rowData, issues, onHand, usage, lead, rawCoverage, pfep };
+}
+
+// ---------------------------------------------------------------------------
+// valueRow
+// Adds the dollar view of a classified row. Every figure is null when the
+// unit cost is unknown, so a missing cost is never read as zero value.
+//   value               on hand × unit cost
+//   excess_qty / value  stock above excess_ratio × lead time of usage
+//   shortage_value      usage value of the days coverage falls short of lead time
+//   value_at_risk       the figure that ranks the row: shortage value for
+//                       stockout risk, excess value for excess and dead stock,
+//                       full value for no movement
+// ---------------------------------------------------------------------------
+function valueRow(row, ratios, asOf) {
+  const cost = row.unit_cost;
+  const priced = Number.isFinite(cost) && row.on_hand !== null;
+  const usage = row.daily_usage;
+  const lead = row.lead_time;
+  const months = row.last_issue_date ? monthsBetween(row.last_issue_date, asOf) : null;
+
+  let excessQty = null;
+  if (row.status !== 'Invalid' && usage > 0 && lead > 0 && row.on_hand !== null) {
+    excessQty = Math.max(0, row.on_hand - ratios.excess_ratio * lead * usage);
   }
-  return { ...rowData, ...classifyRow(onHand, usage, lead) };
+  const shortageDays = (row.status === 'Urgent Stockout Risk' || row.status === 'Stockout Risk') &&
+    row.lead_time_gap > 0 ? row.lead_time_gap : 0;
+
+  const value = priced ? row.on_hand * cost : null;
+  const excessValue = priced && excessQty !== null ? excessQty * cost : null;
+  const shortageValue = priced && usage > 0 ? shortageDays * usage * cost : null;
+  let valueAtRisk = null;
+  if (priced) {
+    if (row.status === 'No Movement') valueAtRisk = value;
+    else if (row.status === 'Potential Dead Stock' || row.status === 'Excess Inventory') valueAtRisk = excessValue;
+    else if (row.status === 'Urgent Stockout Risk' || row.status === 'Stockout Risk') valueAtRisk = shortageValue;
+    else valueAtRisk = 0;
+  }
+
+  return {
+    ...row,
+    value,
+    excess_qty: excessQty,
+    excess_value: excessValue,
+    shortage_value: shortageValue,
+    annual_usage_value: priced && usage !== null ? usage * 365 * cost : null,
+    value_at_risk: valueAtRisk,
+    months_since_issue: months,
+    aging_bucket: row.status === 'No Movement' || row.status === 'Potential Dead Stock' ? agingBucket(months) : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// assignAbc
+// ABC by annual usage value (usage × 365 × unit cost), ranked high to low.
+// A covers the parts that make up the first a_share of total annual value,
+// B up to b_share, C the rest. Priced parts with no usage are C. Rows with no
+// cost fall back to the class in the client's PFEP register, else none.
+// ---------------------------------------------------------------------------
+function assignAbc(parsed, abc) {
+  const annual = parsed.map(item => {
+    const cost = item.rowData.unit_cost;
+    return item.issues.length || !Number.isFinite(cost) || !(item.usage >= 0) ? null : item.usage * 365 * cost;
+  });
+  const ranked = annual.map((value, index) => ({ value, index })).filter(entry => entry.value !== null && entry.value > 0)
+    .sort((a, b) => b.value - a.value || a.index - b.index);
+  const total = ranked.reduce((sum, entry) => sum + entry.value, 0);
+  const classes = new Array(parsed.length).fill(null);
+  const sources = new Array(parsed.length).fill(null);
+  let cumulative = 0;
+  for (const entry of ranked) {
+    const before = cumulative / total;
+    cumulative += entry.value;
+    classes[entry.index] = before < abc.a_share ? 'A' : before < abc.b_share ? 'B' : 'C';
+    sources[entry.index] = 'computed';
+  }
+  parsed.forEach((item, index) => {
+    if (classes[index]) return;
+    if (annual[index] === 0) { classes[index] = 'C'; sources[index] = 'computed'; return; }
+    const pfepClass = item.pfep?.abc_class;
+    if (['A', 'B', 'C'].includes(pfepClass)) { classes[index] = pfepClass; sources[index] = 'pfep'; }
+  });
+  return { classes, sources };
 }
 
 function normalizeUnit(value) {
@@ -292,9 +390,7 @@ function inventoryKey(row) {
 //
 //   Tier 1 — ACTIVE STOCKOUT : coverage ≤ 0 (on hand depleted)
 //   Tier 2 — IMMINENT RISK   : coverage positive but below lead time
-//   Tier 3 — all other rows  (excess, dead stock, healthy, no-usage, invalid)
-//
-// Null coverage (Invalid / No Usage Data rows) falls through to Tier 3.
+//   Tier 3 — all other rows  (excess, dead stock, no movement, healthy, invalid)
 // ---------------------------------------------------------------------------
 function priorityTierOf(row) {
   if (row.status === 'Urgent Stockout Risk' && row.on_hand === 0) return 1;
@@ -302,29 +398,86 @@ function priorityTierOf(row) {
   return 3;
 }
 
+const sum = (rows, field) => rows.reduce((total, row) => total + (Number.isFinite(row[field]) ? row[field] : 0), 0);
+const money = value => Math.round(value * 100) / 100;
+
+function buildValueSummary(results) {
+  const scored = results.filter(row => row.status !== 'Invalid' && row.part_number !== '(no part number)');
+  const priced = scored.filter(row => Number.isFinite(row.value));
+  const of = status => priced.filter(row => row.status === status);
+  const excess = money(sum(priced, 'excess_value'));
+  const noMovement = money(sum(of('No Movement'), 'value'));
+  const abc = {};
+  for (const cls of ['A', 'B', 'C']) {
+    const rows = results.filter(row => row.abc_class === cls);
+    abc[cls] = { count: rows.length, value: money(sum(rows, 'value')), annual_usage_value: money(sum(rows, 'annual_usage_value')) };
+  }
+  abc.unclassified = { count: results.filter(row => !row.abc_class).length };
+  const costSources = { file: 0, derived: 0, pfep: 0, missing: 0 };
+  for (const row of scored) costSources[row.cost_source || 'missing']++;
+  return {
+    priced_rows: priced.length,
+    value_coverage: scored.length ? priced.length / scored.length : 0,
+    total_value: money(sum(priced, 'value')),
+    excess_value: excess,
+    dead_stock_excess_value: money(sum(of('Potential Dead Stock'), 'excess_value')),
+    no_movement_value: noMovement,
+    shortage_value: money(sum(of('Urgent Stockout Risk').concat(of('Stockout Risk')), 'shortage_value')),
+    // Excess dollars and no-movement dollars never overlap (no-movement rows
+    // have no usage, so no excess calculation), so the opportunity is their sum.
+    opportunity_value: money(excess + noMovement),
+    aging: ['0-12 months', '12-24 months', 'Over 24 months'].map(bucket => ({
+      bucket, value: money(sum(priced.filter(row => row.aging_bucket === bucket), 'value')),
+      count: results.filter(row => row.aging_bucket === bucket).length,
+    })),
+    abc,
+    cost_sources: costSources,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // analyzeRows
-// Maps raw CSV rows → RowResult[], sorts by priority tier + coverage, builds
-// summary counts, and selects the top-priority items for the priority panel.
+// Maps raw rows → RowResult[], assigns ABC classes, classifies each row with
+// its class thresholds, adds the dollar view, sorts by priority tier and
+// coverage gap, builds summary counts and selects the top-priority items.
 //
-// Returns:
-//  {
-//    summary     : { total, urgent_stockout, stockout_risk, no_usage,
-//                    excess, dead_stock, healthy, invalid,
-//                    high_priority, medium_priority, low_priority },
-//    topPriority : RowResult[]   — up to TOP_PRIORITY_MAX non-Low rows
-//    results     : RowResult[]   — all rows, sorted
-//  }
+// preResolved (optional): { mapping, aliases, usagePeriodDays, leadTimeUnit,
+//   sourceRows, thresholds (resolveThresholds output), pfep (Map of part →
+//   { unit_cost, abc_class }), asOf (ms, for aging; defaults to now) }
 // ---------------------------------------------------------------------------
 function analyzeRows(rows, preResolved) {
-  // ── Resolve column aliases once for the entire batch ───────────────────
-  // If the caller (server.js) has already called resolveHeaders for schema
-  // validation, it passes the result directly here so we don't duplicate
-  // the work.  If called standalone (tests, CLI), we resolve internally.
   const firstKeys = rows.length > 0 ? Object.keys(rows[0]) : [];
   const options = preResolved || resolveHeaders(firstKeys);
   const { mapping, aliases } = options;
-  const results = rows.map((row, index) => analyzeRow(row, mapping, options, options.sourceRows?.[index] || index + 1));
+  const thresholdSet = options.thresholds || resolveThresholds();
+  const asOf = Number.isFinite(options.asOf) ? options.asOf : Date.now();
+
+  const parsed = rows.map((row, index) => parseRow(row, mapping, options, options.sourceRows?.[index] || index + 1));
+  const { classes, sources } = assignAbc(parsed, thresholdSet.abc);
+
+  const results = parsed.map((item, index) => {
+    const abcClass = classes[index];
+    const ratios = (abcClass && thresholdSet.byClass[abcClass]) || thresholdSet.ratios;
+    const base = { ...item.rowData, abc_class: abcClass, abc_source: sources[index] };
+    let classified;
+    if (item.issues.length) {
+      const raw = item.rawCoverage;
+      classified = {
+        ...base,
+        coverage: Number.isFinite(raw) ? +raw.toFixed(1) : null,
+        coverage_raw: Number.isFinite(raw) ? raw : null,
+        lead_time_gap: null,
+        status: 'Invalid',
+        severity: 'Low',
+        reason: item.issues.join('. '),
+        recommended_action: 'Review the source data or column mapping before assigning a shortage rating',
+      };
+    } else {
+      classified = { ...base, ...classifyRow(item.onHand, item.usage, item.lead, ratios) };
+    }
+    return valueRow(classified, ratios, asOf);
+  });
+
   const seen = new Set();
   const duplicate = new Set();
   for (const row of results) {
@@ -336,23 +489,18 @@ function analyzeRows(rows, preResolved) {
   const duplicateWarnings = [...duplicate];
 
   // Sort: Tier 1 (active stockouts) before Tier 2 (imminent risks) before
-  // Tier 3 (everything else).
-  // Within the same tier, sort by lead-time gap DESC — a part that is
-  // 20 days short of its 30-day lead time (gap = 20) is more urgent than
-  // one that is 3 days short of a 7-day lead time (gap = 3) even if both
-  // have positive coverage.  Tie-break on coverage ASC so the most
-  // depleted row surfaces first when gaps are equal.
-  // Null lead_time or coverage → gap defaults to 0; null coverage → Infinity.
+  // Tier 3 (everything else). Within a tier, larger lead-time gap first, then
+  // lower coverage; null coverage sorts last.
   results.sort((a, b) => {
     const tA = priorityTierOf(a);
     const tB = priorityTierOf(b);
     if (tA !== tB) return tA - tB;
     const gapA = a.lead_time_gap ?? 0;
     const gapB = b.lead_time_gap ?? 0;
-    if (gapB !== gapA) return gapB - gapA;  // DESC: larger gap = higher urgency
+    if (gapB !== gapA) return gapB - gapA;
     const cA = a.coverage_raw ?? Infinity;
     const cB = b.coverage_raw ?? Infinity;
-    return cA - cB;  // ASC: lower coverage first
+    return cA - cB;
   });
 
   const count = (pred) => results.filter(pred).length;
@@ -360,9 +508,10 @@ function analyzeRows(rows, preResolved) {
   const summary = {
     total:           results.length,
     zero_on_hand:    count(r => r.on_hand === 0 && r.part_number !== '(no part number)'),
-    scored:          count(r => r.status !== 'Invalid' && r.status !== 'No Usage Data'),
+    scored:          count(r => r.status !== 'Invalid' && r.status !== 'No Usage Data' && r.status !== 'No Movement'),
     urgent_stockout: count(r => r.status === 'Urgent Stockout Risk'),
     stockout_risk:   count(r => r.status === 'Stockout Risk'),
+    no_movement:     count(r => r.status === 'No Movement'),
     no_usage:        count(r => r.status === 'No Usage Data'),
     excess:          count(r => r.status === 'Excess Inventory'),
     dead_stock:      count(r => r.status === 'Potential Dead Stock'),
@@ -370,27 +519,19 @@ function analyzeRows(rows, preResolved) {
     invalid:         count(r => r.status === 'Invalid'),
     high_priority:   count(r => r.severity === 'High'),
     medium_priority: count(r => r.severity === 'Medium'),
-    low_priority:    count(r => r.severity === 'Low')
+    low_priority:    count(r => r.severity === 'Low'),
+    ...buildValueSummary(results),
   };
 
-  // Top-priority panel: surface the most actionable supply-risk rows.
-  // Excludes 'Invalid' rows — those are data-quality issues, not supply
-  // actions, and should not appear alongside genuine stockout risks.
-  // Because results are already sorted, we just filter + slice.
   const topPriority = results
     .filter(r => r.severity !== 'Low' && r.status !== 'Invalid')
     .slice(0, TOP_PRIORITY_MAX);
 
   // ── Summary integrity assertion ─────────────────────────────────────────
-  // The 7 named status counts must sum to total.  If they don't, a future
-  // classification change introduced a gap — catch it here rather than
-  // silently displaying inconsistent metrics to users.
-  const statusSum = summary.urgent_stockout + summary.stockout_risk +
+  const statusSum = summary.urgent_stockout + summary.stockout_risk + summary.no_movement +
     summary.no_usage + summary.excess + summary.dead_stock +
     summary.healthy + summary.invalid;
   if (statusSum !== summary.total) {
-    // Non-throwing warning so the response still returns — but the
-    // discrepancy is visible in server logs for investigation.
     console.warn(
       `[analyzeRows] summary count mismatch: status counts sum to ${statusSum}` +
       ` but total is ${summary.total}. Check classification logic.`
@@ -401,24 +542,21 @@ function analyzeRows(rows, preResolved) {
     summary,
     topPriority,
     results,
-    analyzedAt:    new Date().toISOString(),
+    analyzedAt:    new Date(asOf).toISOString(),
     ruleVersion: RULE_VERSION,
-    // Expose only the five classification thresholds, not the entire cfg module.
-    // Sending `cfg` directly would leak any future additions to config.js.
+    // The client-level ratios used (uppercase keys, as before). Class
+    // overrides and ABC shares are in thresholdSet.
     thresholds: {
-      CRITICAL_RATIO:   cfg.CRITICAL_RATIO,
-      URGENT_RATIO:     cfg.URGENT_RATIO,
-      EXCESS_RATIO:     cfg.EXCESS_RATIO,
-      DEAD_STOCK_RATIO: cfg.DEAD_STOCK_RATIO,
+      CRITICAL_RATIO:   thresholdSet.ratios.critical_ratio,
+      URGENT_RATIO:     thresholdSet.ratios.urgent_ratio,
+      EXCESS_RATIO:     thresholdSet.ratios.excess_ratio,
+      DEAD_STOCK_RATIO: thresholdSet.ratios.dead_stock_ratio,
       TOP_PRIORITY_MAX: cfg.TOP_PRIORITY_MAX,
     },
-    // columnAliases: non-empty only when the CSV used non-canonical header names.
-    // Frontend uses this for the audit note so reviewers know what was remapped.
+    thresholdSet,
     columnAliases: aliases,
-    // duplicateWarnings: part numbers that appeared more than once in the upload.
-    // An empty array means no duplicates detected.
     duplicateWarnings,
   };
 }
 
-module.exports = { analyzeRows, inventoryKey, normalizeUnit, RULE_VERSION };
+module.exports = { analyzeRows, classifyRow, inventoryKey, normalizeUnit, safePositiveNumber, RULE_VERSION };

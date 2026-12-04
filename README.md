@@ -19,8 +19,14 @@ Upload a CSV or XLSX export up to 5 MB and 50,000 rows. OpsCopilot can suggest c
 | Fields | Inventory results |
 | --- | --- |
 | Part number and on hand | Quantity and zero-stock review |
-| Add positive daily usage | Days of coverage |
+| Add positive daily usage | Days of coverage, No Movement for stock with zero usage |
 | Add comparable lead time | Shortage risk ranking |
+| Add unit cost or extended value | Inventory value, excess and no-movement dollars, value at risk, ABC classes |
+| Add last issue date | Aging of no-movement and dead stock |
+
+When the file has no cost column, unit cost and ABC class come from the client's PFEP register. Missing cost is shown as a data gap, never as zero. Excess dollars are the stock above the excess threshold (2 x lead time of usage by default), not the whole line, and the working-capital opportunity is excess dollars plus no-movement dollars.
+
+Thresholds can be set per client and per ABC class on the Clients page; every run records the thresholds it used. Admin (consultant) accounts can upload files up to 25 MB and 250,000 rows; everyone else up to 5 MB and 50,000 rows.
 
 Signed-in users may remember mappings in the current browser. Missing inputs remain visible as data needs. Confirm open POs, allocations and demand in the ERP before acting on coverage results.
 

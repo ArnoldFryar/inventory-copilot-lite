@@ -354,6 +354,26 @@ async function verifyClientIsolation({ request, post, pro, other, free }) {
   assert.equal((await partsFor(bolt)).length, 12);
   assert.ok((await partsFor(acme)).every(part => part.client_id === acme.id));
 
+  // Inventory without a cost column takes unit cost from the client's PFEP.
+  const priced = (await uploadTo(bolt.id, pro, 'Part No,Qty On Hand,ADU,Lead Time\nMFG-1001-BRKT,40,0,30\n', 'bolt-costs.csv')).body;
+  const brkt = priced.results.find(row => row.part_number === 'MFG-1001-BRKT');
+  assert.equal(brkt.cost_source, 'pfep');
+  assert.equal(brkt.value, 500);
+  assert.equal(brkt.status, 'No Movement');
+  assert.equal(priced.summary.no_movement_value, 500);
+  // Acme's register has the same part, but Bolt's analysis never reads it.
+  const unpricedElsewhere = (await uploadTo(acme.id, pro, 'Part No,Qty On Hand,ADU,Lead Time\nUNKNOWN-1,40,0,30\n', 'acme-costs.csv')).body;
+  assert.equal(unpricedElsewhere.results[0].cost_source, null);
+
+  // Client thresholds change classification and are recorded on the run.
+  const strict = await send('PATCH', `/api/clients/${bolt.id}`, pro, { thresholds: { ratios: { excess_ratio: 1.5, dead_stock_ratio: 4 } } }, bolt.id);
+  assert.equal(strict.status, 200);
+  assert.equal((await send('PATCH', `/api/clients/${bolt.id}`, pro, { thresholds: { ratios: { excess_ratio: 0.5 } } }, bolt.id)).status, 400);
+  const tuned = (await uploadTo(bolt.id, pro, 'Part No,Qty On Hand,ADU,Lead Time\nT-1,18,1,10\n', 'bolt-tuned.csv')).body;
+  assert.equal(tuned.results[0].status, 'Excess Inventory');
+  assert.equal(tuned.thresholds.EXCESS_RATIO, 1.5);
+  await send('PATCH', `/api/clients/${bolt.id}`, pro, { thresholds: null }, bolt.id);
+
   // Profiles: client-scoped ones stay with the client; global ones follow the user.
   const profile = { name: 'Acme ERP', mapping: { part_number: 'Part No', on_hand: 'Qty On Hand' } };
   assert.equal((await send('POST', '/api/mapping-profiles', pro, profile, acme.id)).status, 201);

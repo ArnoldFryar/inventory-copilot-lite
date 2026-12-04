@@ -10,7 +10,8 @@
 
   const element = id => document.getElementById(id);
   const fields = ['part_number', 'site', 'uom', 'usage_uom', 'supplier', 'description', 'on_hand', 'daily_usage',
-    'lead_time', 'coverage', 'lead_time_gap', 'status', 'severity', 'reason', 'recommended_action', 'source_row'];
+    'lead_time', 'coverage', 'lead_time_gap', 'status', 'severity', 'reason', 'recommended_action',
+    'abc_class', 'unit_cost', 'cost_source', 'value', 'excess_value', 'value_at_risk', 'aging_bucket', 'source_row'];
 
   function csvCell(value) {
     let text = value == null ? '' : String(value);

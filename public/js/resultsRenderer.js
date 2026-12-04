@@ -7,8 +7,12 @@
   const element = id => document.getElementById(id);
   const PAGE_SIZE = 50;
   const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+  const currency = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  const money = value => Number.isFinite(value) ? currency.format(value) : '—';
   const selected = new Map();
   const unscored = row => row.status === 'Invalid' || row.status === 'No Usage Data';
+  // Exported for other modules that render statuses.
+  App.statusLabel = status => (statuses[status] || ['Needs data'])[0];
   const excelNames = {
     part_number: 'Part number', on_hand: 'On hand', daily_usage: 'Usage', lead_time: 'Lead time',
     site: 'Site', uom: 'On-hand unit', usage_uom: 'Usage unit', supplier: 'Supplier', description: 'Description',
@@ -17,6 +21,7 @@
     'Urgent Stockout Risk': ['Urgent', 'critical'],
     'Stockout Risk': ['Below lead time', 'warning'],
     'Potential Dead Stock': ['Possible dead stock', 'warning'],
+    'No Movement': ['No movement', 'warning'],
     'Excess Inventory': ['Excess', 'warning'],
     'No Usage Data': ['Zero usage', 'unknown'],
     Invalid: ['Needs data', 'unknown'],
@@ -62,6 +67,7 @@
       'Urgent Stockout Risk': 'Confirm open supply and expedite',
       'Stockout Risk': 'Check receipts against the gap',
       'Potential Dead Stock': 'Validate demand and disposition',
+      'No Movement': 'Confirm activity and plan disposition',
       'Excess Inventory': 'Confirm demand and reallocation',
       'No Usage Data': 'Verify the reported usage',
       'Invalid': 'Check the mapped source values',
@@ -87,6 +93,12 @@
       ['On hand', row.on_hand], ['Usage per calendar day', row.daily_usage],
       ['Lead time', days(row.lead_time)], ['Coverage', days(row.coverage_raw ?? row.coverage)],
       ['Shortage gap', days(row.lead_time_gap > 0 ? row.lead_time_gap : null)],
+      ['ABC class', row.abc_class ? row.abc_class + (row.abc_source === 'pfep' ? ' (from PFEP)' : '') : null],
+      ['Unit cost', Number.isFinite(row.unit_cost) ? money(row.unit_cost) + ({ file: '', derived: ' (from extended value)', pfep: ' (from PFEP)' }[row.cost_source] || '') : null],
+      ['Inventory value', Number.isFinite(row.value) ? money(row.value) : null],
+      ['Excess above target', row.excess_value > 0 ? money(row.excess_value) + ' (' + number.format(row.excess_qty) + ' units)' : null],
+      ['Value at risk', Number.isFinite(row.value_at_risk) && row.value_at_risk > 0 ? money(row.value_at_risk) : null],
+      ['Last issue', row.last_issue_date ? row.last_issue_date + (row.months_since_issue !== null ? ' (' + number.format(row.months_since_issue) + ' months ago)' : '') : null],
     ].filter(([, value]) => value !== null && value !== undefined && value !== '')
       .forEach(([label, value]) => values.append(content('dt', label), content('dd', typeof value === 'number' ? number.format(value) : value)));
     body.replaceChildren(status, content('h3', 'Why this row was flagged'), content('p', row.reason || '—'),
@@ -127,6 +139,8 @@
       putCell(tr, 'Status', rowStatus(row), 'status-cell');
       putCell(tr, 'Coverage / lead', content('span', days(row.coverage_raw ?? row.coverage) + ' / ' + days(row.lead_time)), 'numeric paired-cell');
       putCell(tr, 'Gap', content('span', days(row.lead_time_gap > 0 ? row.lead_time_gap : null)), 'numeric gap-cell');
+      const atRisk = row.value_at_risk > 0 ? row.value_at_risk : null;
+      putCell(tr, 'Value at risk', content('span', money(atRisk)), 'numeric value-cell' + (atRisk ? '' : ' is-empty'));
       putCell(tr, 'Next check', content('span', nextCheck(row)), 'next-check-cell');
       const button = content('button', 'Details', 'row-detail-button');
       button.type = 'button';
@@ -139,7 +153,7 @@
     if (!count) {
       const tr = document.createElement('tr');
       const td = tr.insertCell();
-      td.colSpan = 6;
+      td.colSpan = 7;
       td.textContent = 'No rows match these filters.';
       fragment.append(tr);
     }
@@ -171,7 +185,9 @@
     const query = dom.filterPart.value.trim().toLowerCase();
     document.querySelectorAll('[data-inventory-filter]').forEach(button =>
       button.setAttribute('aria-pressed', String(button.dataset.inventoryFilter === dom.filterStatus.value)));
+    const abcFilter = element('filterAbc').value;
     filtered = state.allResults.filter(row => matches(row, dom.filterStatus.value) &&
+      (!abcFilter || row.abc_class === abcFilter) &&
       (!query || (row.part_number + ' ' + (row.site || '')).toLowerCase().includes(query)));
     if (sortField) {
       filtered.sort((first, second) => {
@@ -195,8 +211,10 @@
     filterTimer = setTimeout(applyFilters, 140);
   });
   dom.filterStatus.addEventListener('change', applyFilters);
+  element('filterAbc').addEventListener('change', applyFilters);
   element('clearInventoryFilters').addEventListener('click', () => {
     dom.filterPart.value = '';
+    element('filterAbc').value = '';
     markFilter('');
   });
   element('previousResultsPage').addEventListener('click', () => { page--; renderPage(); });
@@ -208,7 +226,7 @@
   sortButtons.forEach(button => {
     button.addEventListener('click', () => {
       const key = button.dataset.sort;
-      sortDirection = key === sortField ? -sortDirection : key === 'lead_time_gap' ? -1 : 1;
+      sortDirection = key === sortField ? -sortDirection : key === 'lead_time_gap' || key === 'value_at_risk' ? -1 : 1;
       sortField = key;
       sortButtons.forEach(other => other.closest('th').removeAttribute('aria-sort'));
       button.closest('th').setAttribute('aria-sort', sortDirection > 0 ? 'ascending' : 'descending');
@@ -234,6 +252,19 @@
     dom.metricStockout.textContent = scored ? count(totals.stockout_risk) : '—';
     dom.metricExcess.textContent = scored ? count((totals.excess || 0) + (totals.dead_stock || 0)) : '—';
     dom.metricInvalid.textContent = count(needsData);
+    element('metricNoMovement').textContent = count(totals.no_movement);
+    const priced = totals.priced_rows || 0;
+    element('valueSection').classList.toggle('hidden', !priced);
+    if (priced) {
+      element('valueTotal').textContent = money(totals.total_value);
+      element('valueOpportunity').textContent = money(totals.opportunity_value);
+      element('valueExcess').textContent = money(totals.excess_value);
+      element('valueNoMovement').textContent = money(totals.no_movement_value);
+      element('valueCoverage').textContent = Math.round((totals.value_coverage || 0) * 100) + '%';
+    }
+    const valueHint = element('valueHint');
+    valueHint.classList.toggle('hidden', priced > 0 || totals.priced_rows === undefined);
+    valueHint.textContent = 'Add a unit cost or extended value column, or import the client\u2019s PFEP with unit costs, to see dollar values.';
     element('metricZero').textContent = totals.zero_on_hand === undefined && data.resultsTruncated ? '—' :
       count(totals.zero_on_hand ?? data.results.filter(row => row.on_hand === 0 && row.part_number !== '(no part number)').length);
     element('analysisTitle').textContent = data.sourceType === 'sample' || state.analysisSource === 'sample'

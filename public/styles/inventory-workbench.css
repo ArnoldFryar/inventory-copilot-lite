@@ -168,7 +168,7 @@
 .inventory-workbench .result-masthead { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
 .inventory-workbench .report-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .inventory-workbench .action-timestamp { margin: 4px 0 0; overflow-wrap: anywhere; }
-.inventory-workbench .inventory-counts { display: grid; gap: 8px; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 14px; }
+.inventory-workbench .inventory-counts { display: grid; gap: 8px; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 14px; }
 .inventory-workbench .inventory-counts button {
   display: flex;
   align-items: center;

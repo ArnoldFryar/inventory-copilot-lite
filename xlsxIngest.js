@@ -89,14 +89,14 @@ function uniqueHeaders(headers) {
   });
 }
 
-function worksheetToRows(worksheet, headerInfo, idHeader) {
+function worksheetToRows(worksheet, headerInfo, idHeader, maxRows = MAX_DATA_ROWS) {
   const headers = uniqueHeaders(headerInfo.headers).slice(0, MAX_COLUMNS);
   const lastDataRow = worksheet.rowCount || 0;
   const dataRowCount = Math.max(0, lastDataRow - headerInfo.rowNumber);
 
-  if (dataRowCount > MAX_DATA_ROWS) {
+  if (dataRowCount > maxRows) {
     throw new Error(
-      `The worksheet "${worksheet.name}" contains more than ${MAX_DATA_ROWS.toLocaleString('en-US')} data rows. ` +
+      `The worksheet "${worksheet.name}" contains more than ${maxRows.toLocaleString('en-US')} data rows. ` +
       'Split the export into smaller workbooks and try again.'
     );
   }
@@ -115,7 +115,7 @@ function worksheetToRows(worksheet, headerInfo, idHeader) {
 }
 
 // Workbook containers must fit the expansion budget before ExcelJS builds its model.
-function validateZipBudget(buffer) {
+function validateZipBudget(buffer, maxExpanded = 64 * 1024 * 1024) {
   const end = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (end < 0 || end + 22 > buffer.length) throw new Error('Invalid workbook container.');
   const entries = buffer.readUInt16LE(end + 10);
@@ -127,7 +127,9 @@ function validateZipBudget(buffer) {
       throw new Error('Invalid workbook container.');
     }
     expanded += buffer.readUInt32LE(offset + 24);
-    if (expanded > 64 * 1024 * 1024) throw new Error('The workbook expands beyond the 64 MB processing limit.');
+    if (expanded > maxExpanded) {
+      throw new Error(`The workbook expands beyond the ${Math.round(maxExpanded / 1048576)} MB processing limit.`);
+    }
     offset += 46 + buffer.readUInt16LE(offset + 28) + buffer.readUInt16LE(offset + 30) + buffer.readUInt16LE(offset + 32);
   }
 }
@@ -137,7 +139,7 @@ async function parseWorkbook(filePath, options = {}) {
   const workbook = new ExcelJS.Workbook();
 
   try {
-    validateZipBudget(buffer);
+    validateZipBudget(buffer, options.maxExpandedBytes);
     await workbook.xlsx.load(buffer, {
       ignoreNodes: [
         'dataValidations',
@@ -191,7 +193,7 @@ async function parseWorkbook(filePath, options = {}) {
   if (!header) {
     throw new Error('Could not find an inventory header in the selected worksheet. Check the first 20 rows.');
   }
-  const rows = worksheetToRows(selected.worksheet, header, options.idHeader);
+  const rows = worksheetToRows(selected.worksheet, header, options.idHeader, options.maxRows || MAX_DATA_ROWS);
 
   return {
     rows,

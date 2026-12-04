@@ -2,12 +2,15 @@
 
 const { inventoryKey } = require('./analyzer');
 
+// Lower is riskier. No Movement ranks above dead stock: zero demand is the
+// stronger obsolescence signal.
 const STATUS_RISK = {
   'Urgent Stockout Risk': 0,
   'Stockout Risk': 1,
-  'Potential Dead Stock': 2,
-  'Excess Inventory': 3,
-  'Healthy': 4,
+  'No Movement': 2,
+  'Potential Dead Stock': 3,
+  'Excess Inventory': 4,
+  'Healthy': 5,
 };
 
 function indexRows(rows) {

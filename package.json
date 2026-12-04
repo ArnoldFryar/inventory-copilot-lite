@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "lint": "eslint .",
-    "test": "node _test_regression.js && node _test_modules.js && node _test_http.js && node _test_accounts.js",
+    "test": "node _test_regression.js && node _test_value.js && node _test_modules.js && node _test_http.js && node _test_accounts.js",
     "test:browser": "node _test_workbench.js"
   },
   "dependencies": {
